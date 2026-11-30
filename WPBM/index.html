@@ -53,7 +53,46 @@
   #flagChart .label { font-size: 12px; font-weight: 700; fill: var(--text); text-anchor: middle;
     paint-order: stroke; stroke: rgba(5,10,20,.85); stroke-width: 3px; stroke-linejoin: round; }
   #flagChart .label.top { fill: #ff7eb6; }
-  #flagChart .hit { fill: transparent; pointer-events: all; cursor: help; }
+  #flagChart .hit { fill: transparent; pointer-events: all; cursor: pointer; }
+
+  /* ---------- Time-zone side panel (exists only while open) ---------- */
+  #map, .cell { cursor: pointer; }
+  .cell.sel .bg { stroke: var(--accent); stroke-width: 2; }
+  .cell:focus-visible { outline: none; }
+  .cell:focus-visible .bg { stroke: #fff; stroke-width: 2; }
+  .zone-selected { fill: rgba(255,201,77,.14); stroke: var(--accent); stroke-width: 1.4; pointer-events: none; }
+  .zone-panel {
+    position: fixed; top: 52px; width: min(320px, calc(100vw - 24px)); z-index: 6;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: rgba(12,19,33,.94); border: 1px solid var(--border); border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.55);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    animation: panelIn .2s ease-out;
+  }
+  .zone-panel:focus { outline: none; }
+  .zone-panel.right { right: 12px; --from: 24px; }
+  .zone-panel.left { left: 12px; --from: -24px; }
+  @keyframes panelIn { from { opacity: 0; transform: translateX(var(--from)); } }
+  @media (prefers-reduced-motion: reduce) { .zone-panel { animation: none; } }
+  .zp-head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 14px 12px 16px; border-bottom: 1px solid var(--border); }
+  .zp-head > div { flex: 1; min-width: 0; }
+  .zp-zone { color: var(--accent); font-weight: 600; font-size: 13px; }
+  .zp-time { font-size: 30px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .zp-sub { color: var(--muted); font-size: 12px; }
+  .zp-close { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; border-radius: 8px; flex: none; }
+  .zp-body { overflow-y: auto; padding: 12px 16px 16px; scrollbar-width: thin; scrollbar-color: rgba(147,161,184,.5) transparent; }
+  .zp-body h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .zp-body h2:not(:first-child) { margin-top: 16px; }
+  .zp-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 13px; }
+  .zp-row .n { color: var(--muted); width: 18px; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+  .zp-row img { width: 27px; height: 18px; object-fit: cover; border-radius: 3px; flex: none; }
+  .zp-row .name { flex: 1; min-width: 0; }
+  .zp-row .name small { color: var(--muted); display: block; }
+  .zp-row .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .zp-row .hrs { color: var(--muted); width: 88px; flex: none; font-variant-numeric: tabular-nums; }
+  .zp-row.first .name, .zp-row.now .name { font-weight: 600; }
+  .zp-row.now .hrs { color: var(--accent); }
+  .zp-note { color: var(--muted); font-size: 11px; margin: 14px 0 0; }
   .cell .off { fill: var(--muted); font-size: 9.5px; text-anchor: middle; }
   .cell .time { fill: var(--text); font-size: 11px; font-weight: 600; text-anchor: middle; font-variant-numeric: tabular-nums; }
   .cell.noon .time { fill: var(--accent); }
@@ -313,6 +352,7 @@
   const landG = svg.append("g");
   const zoneG = svg.append("g");
   const lineG = svg.append("g");
+  const selPath = svg.append("path").attr("class", "zone-selected");
   const hoverPath = svg.append("path").attr("class", "zone-hover");
 
   let countries = [], zones = [], world = null, tzLinesGeo = null, sun = subsolarPoint(new Date());
@@ -545,6 +585,7 @@
     zoneG.selectAll("path").attr("d", path);
     lineG.selectAll("path").attr("d", function () { return path(this.__geo); });
     if (hovered.zone) hoverPath.attr("d", path(hovered.zone));
+    drawSelection();
 
     cells.select(".bg").attr("x", d => xOf(d.lon0)).attr("width", d => xOf(d.lon1) - xOf(d.lon0));
     cells.selectAll("text").attr("x", d => (xOf(d.lon0) + xOf(d.lon1)) / 2);
@@ -573,6 +614,7 @@
       ` · your time ${fmtMin(utcMin + userOffset)}`;
     if (lastPointer) updateTooltip();
     renderLeader(utcMin);
+    updatePanel();
   }
 
   // ---------- Leading country by hour (Google Trends data) ----------
@@ -611,6 +653,7 @@
         updateSource();
         lastLeaderHour = -1;
         renderLeader(+slider.value);
+        updatePanel();
       });
     });
     updateSource();
@@ -755,6 +798,114 @@
     if (top + tooltip.offsetHeight > innerHeight - 8) top = y - tooltip.offsetHeight - 14;
     tooltip.style.left = left + "px"; tooltip.style.top = top + "px";
   }
+
+  // ---------- Time-zone side panel ----------
+  // Built when a zone is clicked and removed from the page when closed.
+  // sel.o: UTC offset; sel.exact: a real zone from the map (only countries on that exact offset),
+  // otherwise a strip/bulge column (which also holds the half-hour zones next to it).
+  let sel = null, panel = null, panelOpener = null;
+  const inSel = o => sel.exact ? o === sel.o : columnOf(o) === sel.o;
+
+  function drawSelection() {
+    const feats = sel ? zones.filter(z => inSel(z.properties.zone)) : [];
+    selPath.attr("d", feats.length ? path({ type: "FeatureCollection", features: feats }) : null);
+    cells.classed("sel", d => !!sel && d.o === columnOf(sel.o));
+  }
+  function selectZone(o, exact, opener) {
+    if (sel && sel.o === o && sel.exact === exact) return closePanel();   // same zone again: close
+    sel = { o, exact };
+    if (!panel) {
+      panelOpener = opener || null;
+      panel = document.createElement("aside");
+      panel.tabIndex = -1;
+      panel.innerHTML = '<div class="zp-head"><div><div class="zp-zone"></div><div class="zp-time"></div><div class="zp-sub"></div></div>' +
+        '<button class="zp-close" aria-label="Close time zone panel">×</button></div><div class="zp-body"></div>';
+      panel.querySelector(".zp-close").addEventListener("click", closePanel);
+      document.body.appendChild(panel);
+    }
+    // Opens on the side away from the clicked zone, so it doesn't cover it
+    panel.className = "zone-panel " + (o > 0 ? "left" : "right");
+    panel.setAttribute("aria-label", "Data for " + fmtZone(o));
+    panel.querySelector(".zp-body").scrollTop = 0;
+    drawSelection();
+    updatePanel();
+    panel.focus({ preventScroll: true });
+  }
+  function closePanel() {
+    if (!panel) return;
+    panel.remove();
+    panel = null; sel = null;
+    drawSelection();
+    if (panelOpener) panelOpener.focus({ preventScroll: true });
+    panelOpener = null;
+  }
+  function updatePanel() {
+    if (!panel) return;
+    const utcMin = +slider.value, h = Math.floor(utcMin / 60) % 24;
+    const elv = barElevation(sel.o * 15, sun);
+    panel.style.maxHeight = Math.max(160, innerHeight - 52 - footerEl.offsetHeight - 24) + "px";
+    panel.querySelector(".zp-zone").textContent = fmtZone(sel.o);
+    panel.querySelector(".zp-time").textContent = fmtMin(utcMin + sel.o * 60);
+    panel.querySelector(".zp-sub").textContent = elv > 0 ? "Daylight" : elv > -6 ? "Dusk / dawn" : "Night";
+
+    // The lists change only with the hour, the ranking or the zone
+    const key = [sel.o, sel.exact, h, mode].join("|");
+    if (panel.dataset.key === key) return;
+    panel.dataset.key = key;
+    const body = panel.querySelector(".zp-body");
+    const members = trends ? trends.countries.filter(c => c.offsets.some(inSel)) : [];
+    if (!members.length) { body.innerHTML = '<p class="zp-note" style="margin:0">No search data for countries in this time zone.</p>'; return; }
+
+    const flag = code => `<img src="${flagUrl(code, 80)}" alt="">`;
+    // Local time where a country's own offset differs from the column's
+    const own = c => c.offsets.filter(inSel).filter(o => o !== sel.o)
+      .map(o => `${fmtZone(o)}, ${fmtMin(utcMin + o * 60)}`).join(" · ");
+    const rows = rankAt(h, members).map((r, i) =>
+      `<div class="zp-row${i ? "" : " first"}"><span class="n">${i + 1}</span>${flag(r.code)}<span class="name">${countryName(r.code)}` +
+      `${own(r.c) ? `<small>${own(r.c)}</small>` : ""}</span><span class="v">${pctOf(r.score)}%</span></div>`).join("");
+
+    // Leader for each hour of the local day, consecutive hours joined
+    const day = d3.range(24).map(u => ({ u, start: ((u + sel.o) * 60 % 1440 + 1440) % 1440, r: rankAt(u, members)[0] }))
+      .filter(d => d.r).sort((a, b) => a.start - b.start);
+    const runs = [];
+    for (const d of day) {
+      const last = runs[runs.length - 1];
+      if (last && last.code === d.r.code && last.end === d.start) { last.end += 60; last.max = Math.max(last.max, d.r.score); last.us.push(d.u); }
+      else runs.push({ code: d.r.code, start: d.start, end: d.start + 60, max: d.r.score, us: [d.u] });
+    }
+    // Join a run that crosses midnight
+    if (runs.length > 1 && runs[0].code === runs[runs.length - 1].code && runs[runs.length - 1].end % 1440 === runs[0].start) {
+      const first = runs.shift(), last = runs[runs.length - 1];
+      last.end = first.end; last.max = Math.max(last.max, first.max); last.us.push(...first.us);
+    }
+    const span = r => r.us.length === 24 ? "All day" : `${fmtMin(r.start)}–${r.end === 1440 ? "24:00" : fmtMin(r.end)}`;
+    const dayRows = runs.map(r =>
+      `<div class="zp-row${r.us.includes(h) ? " now" : ""}"><span class="hrs">${span(r)}</span>${flag(r.code)}` +
+      `<span class="name">${countryName(r.code)}</span><span class="v">${pctOf(r.max)}%</span></div>`).join("");
+
+    const keep = body.scrollTop;
+    body.innerHTML = `<h2>Ranking now, ${MODES[mode].short}</h2>${rows}<h2>Leader through the day, local time</h2>${dayRows}` +
+      '<p class="zp-note">100% is the highest value any country reaches at any hour. Through the day shows each leader\'s peak in those hours. Standard time, no daylight saving.</p>';
+    body.scrollTop = keep;
+  }
+
+  function clickMapAt(x, y) {
+    if (!zones.length) return;
+    const [lon, lat] = projection.invert([x, y]);
+    const z = findAt(zones, lon, lat);
+    selectZone(z ? z.properties.zone : Math.round(lon / 15), true);
+  }
+  svg.on("click", ev => clickMapAt(ev.clientX, ev.clientY));
+  // On a bulge: its column. Above it: the map zone showing behind.
+  hits.on("click", (ev, d) => {
+    const i = stripZones.indexOf(d), y = ev.clientY - document.getElementById("flagChart").getBoundingClientRect().top;
+    if (stackTop(0, i) > 0 && y >= CH - stackTop(0, i) - 24) selectZone(d.o, false);
+    else clickMapAt(ev.clientX, ev.clientY);
+  });
+  cells.attr("tabindex", 0).attr("role", "button").attr("aria-label", d => "Show data for " + fmtZone(d.o))
+    .on("click", (ev, d) => selectZone(d.o, false, ev.currentTarget))
+    .on("keydown", (ev, d) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectZone(d.o, false, ev.currentTarget); } });
+  addEventListener("keydown", ev => { if (ev.key === "Escape") closePanel(); });
 
   // ---------- Controls ----------
   function setNow() {
