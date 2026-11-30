@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Daylight Map</title>
+<style>
+  :root {
+    --bg: #0a101c;
+    --panel: rgba(12, 19, 33, .78);
+    --border: rgba(120, 150, 200, .22);
+    --text: #e8eef7;
+    --muted: #93a1b8;
+    --ocean: #0e2740;
+    --land: #2c574b;
+    --border-line: #a9cdbd;
+    --zone-line: rgba(255, 236, 190, .55);
+    --accent: #ffc94d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  /* ---------- Full-screen stage ---------- */
+  #stage { position: fixed; inset: 0; }
+  #map, #light { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #light { pointer-events: none; }
+  .status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+
+  .ocean { fill: var(--ocean); }
+  .land { fill: var(--land); }
+  .borders { fill: none; stroke: var(--border-line); stroke-width: .5; stroke-opacity: .6; stroke-linejoin: round; }
+  .coast { fill: none; stroke: var(--border-line); stroke-width: .6; stroke-opacity: .45; }
+  .zone { stroke: none; }
+  .zone-lines { fill: none; stroke: var(--zone-line); stroke-width: .8; stroke-dasharray: 4 3; stroke-linejoin: round; }
+  .zone-hover { fill: rgba(255, 220, 150, .12); stroke: var(--accent); stroke-width: 1.6; pointer-events: none; }
+
+  /* ---------- Time-zone strip (top) ---------- */
+  #strip { position: absolute; left: 0; right: 0; top: 0; height: 40px; display: block; }
+  .cell .bg { stroke: rgba(0,0,0,.35); stroke-width: 1; }
+
+  /* ---------- Flag chart (bottom) ---------- */
+  #fabric { position: absolute; left: 0; display: block; pointer-events: none; filter: drop-shadow(0 -4px 10px rgba(0,0,0,.5)); }
+  #flagChart { position: absolute; left: 0; right: 0; display: block; overflow: visible; pointer-events: none; }
+  #flagChart .flags { filter: drop-shadow(0 -3px 8px rgba(0,0,0,.55)); }
+  #flagChart .edge { fill: none; stroke: rgba(255,255,255,.9); stroke-width: 1.5; }
+  #flagChart .seam { fill: none; stroke: rgba(0,0,0,.55); stroke-width: 1.2; }
+  #flagChart .stitch { fill: none; stroke: rgba(255,255,255,.4); stroke-width: .8; stroke-dasharray: 3 3; }
+  #flagChart .label { font-size: 12px; font-weight: 700; fill: var(--text); text-anchor: middle;
+    paint-order: stroke; stroke: rgba(5,10,20,.85); stroke-width: 3px; stroke-linejoin: round; }
+  #flagChart .label.top { fill: #ff7eb6; }
+  #flagChart .hit { fill: transparent; pointer-events: all; cursor: help; }
+  .cell .off { fill: var(--muted); font-size: 9.5px; text-anchor: middle; }
+  .cell .time { fill: var(--text); font-size: 11px; font-weight: 600; text-anchor: middle; font-variant-numeric: tabular-nums; }
+  .cell.noon .time { fill: var(--accent); }
+
+  /* ---------- Tooltip ---------- */
+  .tooltip {
+    position: fixed; pointer-events: none; background: rgba(12,19,33,.94); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 10px; font-size: 12px; max-width: 280px; opacity: 0; transition: opacity .1s;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45); z-index: 5;
+  }
+  .tooltip b { font-weight: 600; }
+  .tooltip .muted { color: var(--muted); }
+  .tooltip .big { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Controls (bottom overlay) ---------- */
+  footer {
+    position: absolute; left: 12px; right: 12px; bottom: 12px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    padding: 10px 14px 12px; display: grid; gap: 8px; z-index: 4;
+  }
+  .row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
+  .title { font-weight: 600; font-size: 13px; color: var(--muted); letter-spacing: .3px; }
+  .readout { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .readout small { font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .sub { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .spacer { flex: 1; }
+  button, select, input[type=date] {
+    background: rgba(10,16,28,.85); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 10px; font: inherit; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: rgba(160,190,240,.45); }
+  input[type=date] { color-scheme: dark; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; margin: 0; }
+  /* ---------- Leading country (Google Trends) ---------- */
+  .leader { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .leader-flag { width: 64px; height: 43px; object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.15), 0 3px 10px rgba(0,0,0,.4); background: rgba(255,255,255,.05); flex: none; }
+  .leader-flag[hidden] { display: none; }
+  .leader-label { color: var(--muted); font-size: 12px; }
+  .leader-label b { color: #ff7eb6; font-weight: 600; }
+  .leader-name { font-size: 18px; font-weight: 600; line-height: 1.2; }
+  .leader-rest { display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .leader-rest span { display: inline-flex; align-items: center; gap: 4px; }
+  .leader-rest img { width: 18px; height: 12px; object-fit: cover; border-radius: 2px; }
+  .leader-src { color: var(--muted); font-size: 11px; text-align: right; max-width: 260px; }
+  .leader-side { display: grid; gap: 6px; justify-items: end; }
+  .mode-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; }
+  .mode-switch button { position: relative; }
+  .mode-switch button:first-child { border-radius: 5px 0 0 5px; }
+  .mode-switch button:last-child { border-radius: 0 5px 5px 0; }
+  .mode-switch .tip {
+    position: absolute; bottom: calc(100% + 8px); right: 0; width: 260px; z-index: 10;
+    background: rgba(12,19,33,.97); border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; font-size: 12px; line-height: 1.45; color: var(--text); text-align: left;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45); white-space: normal; font-weight: 400;
+    opacity: 0; visibility: hidden; transition: opacity .12s; pointer-events: none;
+  }
+  .mode-switch .tip b { display: block; margin-bottom: 3px; color: #ff7eb6; font-weight: 600; }
+  .mode-switch button:hover .tip, .mode-switch button:focus-visible .tip { opacity: 1; visibility: visible; }
+  .mode-switch[hidden] { display: none; }
+  .mode-switch button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 12px; color: var(--muted); background: transparent; }
+  .mode-switch button.on { background: rgba(255, 126, 182, .18); color: var(--text); }
+  .leader.empty .leader-name { font-size: 14px; font-weight: 400; color: var(--muted); }
+  .leader.empty code { color: var(--text); }
+  @media (max-width: 640px) { .leader-src { display: none; } .leader-flag { width: 48px; height: 32px; } }
+  .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; padding: 0 2px; }
+  @media (max-width: 640px) {
+    footer { left: 6px; right: 6px; bottom: 6px; padding: 8px 10px 10px; }
+    .ticks span:nth-child(even) { visibility: hidden; }
+    .readout { font-size: 18px; }
+    .sub, .title { display: none; }
+    .cell .time { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="map" role="img" aria-label="World map with time zones and day/night shading"></svg>
+  <canvas id="light"></canvas>
+  <svg id="strip" aria-label="Local time by time zone"></svg>
+  <canvas id="fabric"></canvas>
+  <svg id="flagChart" aria-label="Leading country in each time zone"></svg>
+  <div class="status" id="status">Loading map and time zones…</div>
+</div>
+<div class="tooltip" id="tooltip"></div>
+
+<footer>
+  <div class="leader empty" id="leader">
+    <img class="leader-flag" id="leaderFlag" alt="" hidden>
+    <div>
+      <div class="leader-label" id="leaderLabel">Most <b>porn</b> searches right now</div>
+      <div class="leader-name" id="leaderName">No search data yet. Run <code>node fetch-trends.mjs</code> to fetch it.</div>
+      <div class="leader-rest" id="leaderRest"></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="leader-side">
+      <div class="mode-switch" id="modeSwitch" role="group" aria-label="Ranking">
+        <button data-mode="share" aria-describedby="tipShare">Highest share<span class="tip" role="tooltip" id="tipShare"><b>Highest share</b>How much of a country's Google searching is porn-related at that hour. A small country can lead if porn makes up a big part of what its people search.</span></button><button data-mode="volume" aria-describedby="tipVolume">Most searches<span class="tip" role="tooltip" id="tipVolume"><b>Most searches</b>An estimate of the actual number of porn-related searches: a country's porn share of its searches multiplied by its number of internet users (World Bank data). Big countries lead here.</span></button>
+      </div>
+      <div class="leader-src" id="leaderSrc"></div>
+    </div>
+  </div>
+  <div class="row">
+    <span class="title">World Daylight Map</span>
+    <div class="readout" id="readout">--:--<small>UTC</small></div>
+    <div class="sub" id="subReadout"></div>
+    <div class="spacer"></div>
+    <input type="date" id="date" aria-label="Date">
+    <button id="play" aria-label="Play">▶ Play</button>
+    <select id="speed" aria-label="Playback speed">
+      <option value="2">Slow</option>
+      <option value="8" selected>Normal</option>
+      <option value="30">Fast</option>
+    </select>
+    <button id="nowBtn">Now</button>
+    <button id="fsBtn" title="Toggle full screen" aria-label="Toggle full screen">⛶</button>
+  </div>
+  <input type="range" id="slider" min="0" max="1439" step="1" value="720" aria-label="Time of day (UTC)">
+  <div class="ticks"><span>00:00</span><span>03:00</span><span>06:00</span><span>09:00</span><span>12:00</span><span>15:00</span><span>18:00</span><span>21:00</span><span>24:00 UTC</span></div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<!-- Generated by fetch-trends.mjs; the page still works (without the flag) if it's missing -->
+<script src="data/trends-by-hour.js"></script>
+<script>
+(() => {
+  // ---------- Data sources ----------
+  const WORLD_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json";
+  // Natural Earth 1:10m time zones (standard time, no daylight saving)
+  const TZ_URL = "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_10m_time_zones.geojson";
+
+  // ---------- Elements ----------
+  const svg = d3.select("#map");
+  const strip = d3.select("#strip");
+  const canvas = document.getElementById("light");
+  const ctx = canvas.getContext("2d");
+  const slider = document.getElementById("slider");
+  const dateInput = document.getElementById("date");
+  const playBtn = document.getElementById("play");
+  const speedSel = document.getElementById("speed");
+  const readout = document.getElementById("readout");
+  const subReadout = document.getElementById("subReadout");
+  const tooltip = document.getElementById("tooltip");
+
+  // ---------- Projection: plate carrée stretched to fill the window ----------
+  // x = longitude, y = latitude * k, with k chosen so the whole globe fills W x H exactly.
+  let W = innerWidth, H = innerHeight, k = 1;
+  const raw = (l, p) => [l, p * k];
+  raw.invert = (x, y) => [x, y / k];
+  const projection = d3.geoProjection(raw);
+  const path = d3.geoPath(projection);
+  const xOf = lon => (lon + 180) / 360 * W;
+
+  // ---------- Solar math (NOAA approximation) ----------
+  const rad = Math.PI / 180;
+  function subsolarPoint(date) {
+    const start = Date.UTC(date.getUTCFullYear(), 0, 1);
+    const dayOfYear = Math.floor((date - start) / 864e5);
+    const hours = date.getUTCHours() + date.getUTCMinutes() / 60;
+    const g = 2 * Math.PI / 365 * (dayOfYear + (hours - 12) / 24);
+    const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+                   - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g)
+               - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g)
+               - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    let lon = -15 * (hours - 12 + eqTime / 60);
+    lon = ((lon + 540) % 360) - 180;
+    return { lon, lat: decl / rad };
+  }
+  function sunElevation(lon, lat, sun) {
+    const s = Math.sin(lat * rad) * Math.sin(sun.lat * rad)
+            + Math.cos(lat * rad) * Math.cos(sun.lat * rad) * Math.cos((lon - sun.lon) * rad);
+    return Math.asin(Math.max(-1, Math.min(1, s))) / rad;
+  }
+
+  // ---------- Light shading (smooth gradient) ----------
+  // Darkness ramps smoothly from sun 6° above the horizon to 18° below (astronomical night),
+  // with a soft warm glow hugging the horizon line for sunrise/sunset.
+  const NIGHT = [3, 8, 26], GLOW = [255, 160, 80];
+  const MAX_DARK = 0.8, MAX_GLOW = 0.24;
+  const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+  const off = document.createElement("canvas");
+  const offCtx = off.getContext("2d");
+
+  function shade(e) {
+    const an = MAX_DARK * smooth((6 - e) / 24);
+    const ag = MAX_GLOW * Math.exp(-(((e + 0.5) / 4.5) ** 2)) * (1 - an / MAX_DARK * 0.6);
+    const a = an + ag;
+    if (a < 0.002) return [0, 0, 0, 0];
+    return [
+      (NIGHT[0] * an + GLOW[0] * ag) / a,
+      (NIGHT[1] * an + GLOW[1] * ag) / a,
+      (NIGHT[2] * an + GLOW[2] * ag) / a,
+      Math.min(1, a)
+    ];
+  }
+
+  // "Sun height" for the light bar: 90° at the noon meridian, 0° six hours either side, -90° at midnight
+  function barElevation(lon, sun) {
+    const d = Math.abs(((lon - sun.lon) % 360 + 540) % 360 - 180);
+    return 90 - d;
+  }
+  function drawLight(sun) {
+    const gw = off.width, gh = off.height;
+    const img = offCtx.createImageData(gw, gh), px = img.data;
+    // Daylight as a straight vertical bar: brightness depends only on longitude (time of day),
+    // 12 hours wide, centred on where it's noon, with soft gradient edges.
+    const col = [];
+    for (let i = 0; i < gw; i++) col.push(shade(barElevation((i + .5) / gw * 360 - 180, sun)));
+    for (let j = 0; j < gh; j++) {
+      for (let i = 0; i < gw; i++) {
+        const [r, g, bl, al] = col[i];
+        const p = (j * gw + i) * 4;
+        px[p] = r; px[p + 1] = g; px[p + 2] = bl; px[p + 3] = al * 255;
+      }
+    }
+    offCtx.putImageData(img, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
+  }
+
+  // ---------- Helpers ----------
+  const pad = n => String(n).padStart(2, "0");
+  const fmtMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
+  const fmtZone = z => {
+    if (z === 0) return "UTC";
+    const a = Math.abs(z), h = Math.floor(a), m = Math.round((a - h) * 60);
+    return "UTC" + (z > 0 ? "+" : "−") + h + (m ? ":" + pad(m) : "");
+  };
+  const fmtShort = o => o === 0 ? "UTC" : (o > 0 ? "+" : "−") + Math.abs(o);
+  function currentDate() {
+    const [y, m, d] = dateInput.value.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1, d, 0, +slider.value));
+  }
+
+  // Natural Earth GeoJSON uses right-hand-rule winding; d3 expects the opposite on the sphere.
+  function fixWinding(f) {
+    const g = f.geometry;
+    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    for (const p of polys) {
+      if (d3.geoArea({ type: "Polygon", coordinates: p }) > 2 * Math.PI) p.forEach(r => r.reverse());
+    }
+    return f;
+  }
+
+  // Subtle zone tints: alternate whole-hour zones, highlight half/quarter-hour zones
+  const zoneFill = z => {
+    if (z % 1 !== 0) return "rgba(255, 190, 110, .20)";
+    return Math.abs(z) % 2 === 0 ? "rgba(120, 170, 255, .10)" : "rgba(255, 255, 255, .02)";
+  };
+
+  // ---------- Layers ----------
+  const oceanPath = svg.append("path").datum({ type: "Sphere" }).attr("class", "ocean");
+  const landG = svg.append("g");
+  const zoneG = svg.append("g");
+  const lineG = svg.append("g");
+  const hoverPath = svg.append("path").attr("class", "zone-hover");
+
+  let countries = [], zones = [], world = null, tzLinesGeo = null, sun = subsolarPoint(new Date());
+
+  // Nominal whole-hour offsets for the strip on top (placed at their reference meridian)
+  const stripZones = d3.range(-12, 13).map(o => ({ o, lon0: Math.max(-180, o * 15 - 7.5), lon1: Math.min(180, o * 15 + 7.5) }));
+  const cells = strip.selectAll("g").data(stripZones).join("g").attr("class", "cell");
+  const STRIP_H = 40;
+  cells.append("rect").attr("class", "bg").attr("y", 0).attr("height", STRIP_H);
+  cells.append("text").attr("class", "off").attr("y", 15).text(d => fmtShort(d.o));
+  cells.append("text").attr("class", "time").attr("y", 31);
+
+  // ---------- Flag fabric (bottom) ----------
+  // Every time-zone column has a stat bar per rank. The top 4 countries' flags are stacked on
+  // those bars (1st on top), each layer as thick as its stat, and draped over them like cloth:
+  // flat where a bar pushes up, sagging between columns. Flags are drawn in thin vertical strips
+  // that follow the cloth's shape, so each flag bends and stretches with the fabric.
+  const LAYERS = 4;
+  const VALLEY = 0.72;             // how high the cloth hangs between two bulges (share of the lower one)
+  const ROUND_P = 3.2, ROUND_Q = 1.5;  // bulge shape: lower P = rounder crown, higher Q = softer foot
+  const PAD = 80;                  // spare canvas above the chart so nothing is cut off at the top
+  const STEP = 2;                  // strip width in px
+  const fabricCanvas = document.getElementById("fabric");
+  const fctx = fabricCanvas.getContext("2d");
+  const chart = d3.select("#flagChart");
+  const footerEl = document.querySelector("footer");
+  let CH = 300, fdpr = 1, bounds = [];
+  const labelSel = chart.append("g").selectAll("text").data(stripZones).join("text").attr("class", "label");
+  const hits = chart.append("g").selectAll("rect").data(stripZones).join("rect").attr("class", "hit");
+  hits.append("title");
+  const colX0 = d => xOf(d.lon0), colX1 = d => xOf(d.lon1), colMid = d => (colX0(d) + colX1(d)) / 2;
+
+  // Stats in index units (100 = the tallest 4-country stack any zone reaches at any hour)
+  let layerIdx = d3.range(LAYERS).map(() => stripZones.map(() => 0));
+  let layerCodes = d3.range(LAYERS).map(() => stripZones.map(() => null));
+  let layerPct = d3.range(LAYERS).map(() => stripZones.map(() => null));   // % of the top country
+  let globalLeadCode = null;
+  const room = () => CH - 34;                       // space above the tallest stack for its label
+  const pxOf = (k, i) => layerCodes[k][i] ? Math.max(3, layerIdx[k][i] / 100 * room()) : 0;
+  const stackTop = (k, i) => { let s = 0; for (let j = k; j < LAYERS; j++) s += pxOf(j, i); return s; };
+
+  // Height of layer k's top surface above the ground at x (in column i): a rounded bulge whose
+  // crown is the stat and whose feet meet the neighbouring bulges in a soft valley
+  function surface(k, x, i) {
+    if (k >= LAYERS) return 0;
+    const [x0, x1] = bounds[i], t = (x - x0) / (x1 - x0), n = bounds.length;
+    const here = stackTop(k, i);
+    const nb = stackTop(k, t < .5 ? Math.max(0, i - 1) : Math.min(n - 1, i + 1));
+    const valley = VALLEY * Math.min(here, nb);
+    const u = Math.min(1, Math.abs(2 * t - 1));
+    return valley + (here - valley) * (1 - u ** ROUND_P) ** ROUND_Q;
+  }
+  const colAt = x => { for (let i = 0; i < bounds.length; i++) if (x < bounds[i][1]) return i; return bounds.length - 1; };
+
+  // Flag images (drawn onto the canvas; cached per country)
+  const flagImgs = {};
+  function flagImg(code) {
+    if (!flagImgs[code]) {
+      const im = new Image();
+      im.onload = () => drawFabric();
+      im.src = flagUrl(code, 320);
+      flagImgs[code] = im;
+    }
+    return flagImgs[code];
+  }
+  // Woven mesh texture
+  const meshTile = document.createElement("canvas");
+  meshTile.width = meshTile.height = 4;
+  { const m = meshTile.getContext("2d");
+    m.fillStyle = "rgba(255,255,255,.13)"; m.fillRect(0, 0, 4, 1); m.fillRect(0, 2, 4, 1);
+    m.fillStyle = "rgba(0,0,0,.17)"; m.fillRect(1, 0, 1, 4); m.fillRect(3, 0, 1, 4); }
+  const meshPattern = fctx.createPattern(meshTile, "repeat");
+
+  function drawFabric() {
+    if (!bounds.length) return;
+    const c = fctx;
+    c.setTransform(fdpr, 0, 0, fdpr, 0, PAD * fdpr);
+    c.clearRect(0, -PAD, W, CH + PAD);
+    const r = room();
+
+    if (!layerCodes[0].some(Boolean)) return;
+    const xs = [], col = [];
+    for (let x = 0; x <= W; x += STEP) { xs.push(x); col.push(colAt(x)); }
+    const nx = xs.length;
+    const tops = d3.range(LAYERS + 1).map(k => xs.map((x, j) => CH - surface(k, x, col[j])));
+
+    const outline = new Path2D();
+    outline.moveTo(0, CH);
+    for (let j = 0; j < nx; j++) outline.lineTo(xs[j], tops[0][j]);
+    outline.lineTo(W, CH); outline.closePath();
+
+    // Flags, strip by strip, lowest layer first
+    for (let k = LAYERS - 1; k >= 0; k--) {
+      for (let j = 0; j < nx; j++) {
+        const i = col[j], code = layerCodes[k][i];
+        if (!code) continue;
+        const top = Math.min(tops[k][j], tops[k][Math.min(nx - 1, j + 1)]);   // cover the slope inside the strip
+        const bot = tops[k + 1][j], hgt = bot - top;
+        if (hgt < .5) continue;
+        const im = flagImg(code);
+        const [x0, x1] = bounds[i];
+        if (im.complete && im.naturalWidth) {
+          const sw = im.naturalWidth * STEP / (x1 - x0);
+          const sx = Math.max(0, Math.min(im.naturalWidth - sw, (xs[j] - x0) / (x1 - x0) * im.naturalWidth));
+          c.drawImage(im, sx, 0, sw, im.naturalHeight, xs[j], top, STEP + .7, hgt);
+        } else {
+          c.fillStyle = "#33415c"; c.fillRect(xs[j], top, STEP + .7, hgt);
+        }
+        // Folds: light where this layer's surface rises to the right, shadow where it falls
+        const ya = tops[k][Math.max(0, j - 1)], yb = tops[k][Math.min(nx - 1, j + 1)];
+        const l = Math.max(-1, Math.min(1, (ya - yb) / (2 * STEP) * 1.4));
+        if (Math.abs(l) > .02) {
+          c.fillStyle = l > 0 ? `rgba(255,255,255,${.30 * l})` : `rgba(0,0,0,${.45 * -l})`;
+          c.fillRect(xs[j], top, STEP + .7, hgt);
+        }
+        // Rounded cloth: a little darker toward the bottom of each layer
+        c.fillStyle = "rgba(0,0,0,.10)"; c.fillRect(xs[j], top + hgt * .6, STEP + .7, hgt * .4);
+        // Shadow cast by the layer above onto this one
+        if (k > 0) {
+          for (const [d, a] of [[0, .35], [2, .2], [4, .1]]) {
+            c.fillStyle = `rgba(0,0,0,${a})`; c.fillRect(xs[j], top + d, STEP + .7, Math.min(2, hgt - d));
+          }
+        }
+      }
+    }
+
+    // Texture and light over the whole cloth
+    c.fillStyle = meshPattern; c.fillRect(0, -PAD, W, CH + PAD);
+    const ground = c.createLinearGradient(0, CH - r, 0, CH);
+    ground.addColorStop(0, "rgba(0,0,0,0)"); ground.addColorStop(1, "rgba(0,0,0,.35)");
+    c.fillStyle = ground; c.fillRect(0, 0, W, CH);
+    // Seams with stitching between layers, and the cloth's top edge
+    const poly = (k, dy) => { c.beginPath(); for (let j = 0; j < nx; j++) c[j ? "lineTo" : "moveTo"](xs[j], tops[k][j] + dy); };
+    for (let k = 1; k < LAYERS; k++) {
+      c.strokeStyle = "rgba(0,0,0,.55)"; c.lineWidth = 1.2; poly(k, 0); c.stroke();
+      c.strokeStyle = "rgba(255,255,255,.45)"; c.lineWidth = .8; c.setLineDash([3, 3]); poly(k, 2.5); c.stroke(); c.setLineDash([]);
+    }
+    // Highlight on top of each bulge: ellipse, radial white 60% -> 0%
+    bounds.forEach(([x0, x1], i) => {
+      if (!layerCodes[0][i]) return;
+      const h = stackTop(0, i);
+      const rx = (x1 - x0) * .42, ry = Math.max(4, Math.min(20, h * .3));   // wide, flat, hugging the crown
+      c.save(); c.translate((x0 + x1) / 2, CH - h + ry * .55); c.scale(1, ry / rx);
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+      g.addColorStop(0, "rgba(255,255,255,.6)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill();
+      c.restore();
+    });
+
+    // Trim everything to the cloth's smooth outline in one go
+    c.globalCompositeOperation = "destination-in";
+    c.fillStyle = "#000"; c.fill(outline);
+    c.globalCompositeOperation = "source-over";
+
+    c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 1.5; poly(0, 0); c.stroke();
+
+    // Percentage (of the top country) printed on each flag layer, where there's room
+    c.font = "700 11px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    c.lineJoin = "round";
+    bounds.forEach(([x0, x1], i) => {
+      if (x1 - x0 < 34) return;
+      for (let k = 0; k < LAYERS; k++) {
+        if (!layerCodes[k][i] || layerPct[k][i] == null) continue;
+        const top = CH - stackTop(k, i);
+        const bot = k + 1 < LAYERS ? CH - stackTop(k + 1, i) : CH;
+        if (bot - top < 15) continue;
+        const txt = layerPct[k][i] + "%";
+        const y = (top + bot) / 2 + (k > 0 ? 1.5 : 0);
+        c.strokeStyle = "rgba(5,10,20,.85)"; c.lineWidth = 3; c.strokeText(txt, (x0 + x1) / 2, y);
+        c.fillStyle = "#fff"; c.fillText(txt, (x0 + x1) / 2, y);
+      }
+    });
+    c.textAlign = "start";
+
+    // Leader's code and percentage on each peak (SVG, above the canvas)
+    labelSel.attr("x", colMid).attr("y", (d, i) => CH - stackTop(0, i) - 8);
+  }
+
+  // Each frame moves a fraction (0..1) of the way to the latest target, so values always stay
+  // between where they were and where they are going. A new target just redirects the motion.
+  const EASE_MS = 110;
+  let animId = 0, animTarget = null, animLast = 0;
+  function animateTo(target) {
+    animTarget = target;
+    if (!animId) { animLast = 0; animId = requestAnimationFrame(animFrame); }
+  }
+  function animFrame(now) {
+    const dt = animLast ? Math.max(0, now - animLast) : 16;
+    animLast = now;
+    const f = 1 - Math.exp(-dt / EASE_MS);
+    let moving = false;
+    layerIdx = layerIdx.map((r, k) => r.map((v, i) => {
+      const d = animTarget[k][i] - v;
+      if (Math.abs(d) < .05) return animTarget[k][i];
+      moving = true;
+      return v + d * f;
+    }));
+    drawFabric();
+    animId = moving ? requestAnimationFrame(animFrame) : 0;
+  }
+
+  function placeChart() {
+    CH = W < 640 ? Math.round(Math.max(140, H * .3)) : Math.round(Math.min(480, Math.max(200, H * .42)));
+    const bottom = footerEl.offsetHeight + (W < 640 ? 6 : 12) + 4;
+    fdpr = Math.min(2, devicePixelRatio || 1);
+    fabricCanvas.width = Math.round(W * fdpr); fabricCanvas.height = Math.round((CH + PAD) * fdpr);
+    fabricCanvas.style.width = W + "px"; fabricCanvas.style.height = (CH + PAD) + "px"; fabricCanvas.style.bottom = bottom + "px";
+    chart.style("bottom", bottom + "px").attr("viewBox", `0 0 ${W} ${CH}`).attr("width", W).attr("height", CH);
+    bounds = stripZones.map(d => [colX0(d), colX1(d)]);
+    hits.attr("x", colX0).attr("width", d => colX1(d) - colX0(d)).attr("y", 0).attr("height", CH);
+    drawFabric();
+  }
+  new ResizeObserver(() => placeChart()).observe(footerEl);
+
+  // ---------- Layout ----------
+  function layout() {
+    if (!innerWidth || !innerHeight) return;   // window not visible yet; the resize event lays it out later
+    W = innerWidth; H = innerHeight;
+    k = 2 * H / W;
+    projection.scale(W / (2 * Math.PI)).translate([W / 2, H / 2]);
+    svg.attr("viewBox", `0 0 ${W} ${H}`);
+    strip.attr("viewBox", `0 0 ${W} ${STRIP_H}`).attr("width", W).attr("height", STRIP_H);
+
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    off.width = Math.min(900, Math.ceil(W / 2)); off.height = 1;   // the light bar only varies left to right
+
+    oceanPath.attr("d", path);
+    landG.selectAll("path").attr("d", function () { return this.__geo ? path(this.__geo) : null; });
+    zoneG.selectAll("path").attr("d", path);
+    lineG.selectAll("path").attr("d", function () { return path(this.__geo); });
+    if (hovered.zone) hoverPath.attr("d", path(hovered.zone));
+
+    cells.select(".bg").attr("x", d => xOf(d.lon0)).attr("width", d => xOf(d.lon1) - xOf(d.lon0));
+    cells.selectAll("text").attr("x", d => (xOf(d.lon0) + xOf(d.lon1)) / 2);
+    placeChart();
+    lastLeaderHour = -1;
+    render();
+  }
+
+  // ---------- Render (time-dependent) ----------
+  const stripColor = d3.interpolateRgb("#34507e", "#0d1424");
+  function render() {
+    const date = currentDate();
+    const utcMin = +slider.value;
+    sun = subsolarPoint(date);
+    drawLight(sun);
+
+    const noon = Math.round(sun.lon / 15);
+    cells.classed("noon", d => d.o === noon);
+    cells.select(".bg").attr("fill", d => stripColor(smooth((6 - sunElevation(d.o * 15, 0, sun)) / 24)));
+    cells.select(".time").text(d => fmtMin(utcMin + d.o * 60));
+
+    readout.innerHTML = `${fmtMin(utcMin)}<small>UTC</small>`;
+    const userOffset = -new Date().getTimezoneOffset();
+    subReadout.textContent =
+      date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) +
+      ` · your time ${fmtMin(utcMin + userOffset)}`;
+    if (lastPointer) updateTooltip();
+    renderLeader(utcMin);
+  }
+
+  // ---------- Leading country by hour (Google Trends data) ----------
+  const td = window.TRENDS_DATA;
+  const trends = td && Array.isArray(td.countries) && td.countries.length && td.countries[0].hourly && td.countries[0].offsets ? td : null;
+  const leaderEl = document.getElementById("leader");
+  const flagUrl = (code, w) => `https://flagcdn.com/w${w}/${code.toLowerCase()}.png`;
+  const countryName = code => {
+    const c = trends && trends.countries.find(c => c.code === code);
+    if (c && c.name) return c.name;
+    try { return new Intl.DisplayNames(undefined, { type: "region" }).of(code); } catch { return code; }
+  };
+  const MODES = {
+    share: { label: h => `Worldwide · biggest share of searches that are <b>porn</b>, ${h}`, short: "highest share",
+             note: "ranked by share of each country's Google searches" },
+    volume: { label: h => `Worldwide · most <b>porn</b> searches (estimated), ${h}`, short: "most searches",
+              note: "share of searches × internet users (World Bank)" }
+  };
+  let mode = "share";
+  try { if (localStorage.getItem("leaderMode") in MODES) mode = localStorage.getItem("leaderMode"); } catch {}
+  function updateSource() {
+    const fetched = new Date(trends.fetchedAt);
+    const from = new Date(fetched - 7 * 864e5);
+    const fmtD = d => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    document.getElementById("leaderSrc").textContent =
+      `Google Trends: “${trends.terms.join("”, “")}” · ${fmtD(from)} – ${fmtD(fetched)}, averaged by hour · ${MODES[mode].note}`;
+  }
+  if (trends) {
+    leaderEl.classList.remove("empty");
+    document.querySelectorAll("#modeSwitch button").forEach(b => {
+      b.classList.toggle("on", b.dataset.mode === mode);
+      b.addEventListener("click", () => {
+        mode = b.dataset.mode;
+        try { localStorage.setItem("leaderMode", mode); } catch {}
+        document.querySelectorAll("#modeSwitch button").forEach(x => x.classList.toggle("on", x === b));
+        updateSource();
+        lastLeaderHour = -1;
+        renderLeader(+slider.value);
+      });
+    });
+    updateSource();
+  } else {
+    document.getElementById("modeSwitch").hidden = true;
+  }
+  // Which strip column an offset belongs to (same rule as fetch-trends.mjs): +5:30 -> +5, +5:45 -> +6
+  const columnOf = o => Math.max(-12, Math.min(12, Math.sign(o) * Math.floor(Math.abs(o) + 0.25)));
+  const fmtOffsets = c => c.offsets.map(fmtZone).join(", ");
+  function rankAt(h, list) {
+    return list.filter(c => c.hourly[mode] && c.hourly[mode][h] != null)
+      .map(c => ({ code: c.code, score: c.hourly[mode][h], c }))
+      .sort((a, b) => b.score - a.score);
+  }
+  // Countries in each time-zone column, and the tallest stack (top 4 summed) any column reaches
+  // at any hour, so the fabric keeps one scale while the slider moves
+  const colMembers = trends ? stripZones.map(d => trends.countries.filter(c => c.offsets.some(o => columnOf(o) === d.o))) : [];
+  // The top country's highest value at any hour = 100%
+  const maxSingle = {};
+  if (trends) for (const m of Object.keys(MODES))
+    maxSingle[m] = Math.max(1e-9, ...trends.countries.flatMap(c => (c.hourly[m] || []).filter(v => v != null)));
+  const pctOf = score => Math.round(score / maxSingle[mode] * 100);
+  const maxStack = {};
+  if (trends) for (const m of Object.keys(MODES)) {
+    let mx = 1e-9;
+    for (let h = 0; h < 24; h++) for (const members of colMembers) {
+      const s = members.map(c => c.hourly[m] && c.hourly[m][h]).filter(v => v != null)
+        .sort((a, b) => b - a).slice(0, LAYERS).reduce((a, b) => a + b, 0);
+      mx = Math.max(mx, s);
+    }
+    maxStack[m] = mx;
+  }
+
+  function renderZoneFlags(h, globalLead) {
+    const ranks = colMembers.map(members => rankAt(h, members).slice(0, LAYERS));
+    const toIdx = s => s / maxStack[mode] * 100;
+    layerCodes = d3.range(LAYERS).map(k => ranks.map(r => r[k] ? r[k].code : null));
+    layerPct = d3.range(LAYERS).map(k => ranks.map(r => r[k] ? pctOf(r[k].score) : null));
+    const target = d3.range(LAYERS).map(k => ranks.map(r => r[k] ? toIdx(r[k].score) : 0));
+    globalLeadCode = globalLead ? globalLead.code : null;
+    labelSel.text((d, i) => ranks[i][0] ? `${ranks[i][0].code} ${pctOf(ranks[i][0].score)}%` : "")
+      .classed("top", (d, i) => !!globalLead && ranks[i][0] && ranks[i][0].code === globalLead.code);
+    hits.select("title").text((d, i) => {
+      const r = ranks[i];
+      if (!r.length) return `${fmtShort(d.o)} zone: no data`;
+      return `${fmtShort(d.o)} zone · ${fmtMin(+slider.value + d.o * 60)} local · ${MODES[mode].short}\n` +
+        r.map((x, j) => `${j + 1}. ${countryName(x.code)} (${fmtOffsets(x.c)}): ${pctOf(x.score)}%`).join("\n") +
+        `\n(% of the top country's highest value)`;
+    });
+    animateTo(target);
+  }
+
+  let lastLeaderHour = -1;
+  function renderLeader(utcMin) {
+    if (!trends) return;
+    const h = Math.floor(utcMin / 60) % 24;
+    if (h === lastLeaderHour) return;
+    lastLeaderHour = h;
+    const ranking = rankAt(h, trends.countries).slice(0, 5);
+    renderZoneFlags(h, ranking[0]);
+    const flag = document.getElementById("leaderFlag");
+    document.getElementById("leaderLabel").innerHTML =
+      MODES[mode].label(`${pad(h)}:00–${pad((h + 1) % 24)}:00 UTC`);
+    if (!ranking.length) {
+      flag.hidden = true;
+      document.getElementById("leaderName").textContent = "No data for this hour";
+      document.getElementById("leaderRest").innerHTML = "";
+      return;
+    }
+    const [lead, ...rest] = ranking;
+    flag.hidden = false;
+    flag.src = flagUrl(lead.code, 80);
+    flag.srcset = `${flagUrl(lead.code, 160)} 2x`;
+    flag.alt = `Flag of ${countryName(lead.code)}`;
+    document.getElementById("leaderName").textContent = `${countryName(lead.code)} · ${pctOf(lead.score)}%`;
+    document.getElementById("leaderRest").innerHTML = rest.slice(0, 4).map((r, i) =>
+      `<span>${i + 2}. <img src="${flagUrl(r.code, 40)}" alt="">${countryName(r.code)} ${pctOf(r.score)}%</span>`).join("");
+  }
+
+  // ---------- Load data ----------
+  Promise.all([
+    fetch(WORLD_URL).then(r => { if (!r.ok) throw new Error("borders " + r.status); return r.json(); }),
+    fetch(TZ_URL).then(r => { if (!r.ok) throw new Error("time zones " + r.status); return r.json(); })
+  ]).then(([w, tz]) => {
+    world = w;
+    countries = topojson.feature(world, world.objects.countries).features;
+    countries.forEach(f => f.bounds = d3.geoBounds(f));
+    landG.selectAll("path.land").data(countries).join("path").attr("class", "land")
+      .each(function (d) { this.__geo = d; });
+    landG.append("path").attr("class", "borders")
+      .each(function () { this.__geo = topojson.mesh(world, world.objects.countries, (a, b) => a !== b); });
+    landG.append("path").attr("class", "coast")
+      .each(function () { this.__geo = topojson.mesh(world, world.objects.countries, (a, b) => a === b); });
+
+    zones = tz.features.filter(f => f.geometry).map(fixWinding);
+    zones.forEach(f => f.bounds = d3.geoBounds(f));
+    zoneG.selectAll("path").data(zones).join("path").attr("class", "zone")
+      .attr("fill", d => zoneFill(d.properties.zone));
+    lineG.append("path").attr("class", "zone-lines")
+      .each(function () { this.__geo = { type: "FeatureCollection", features: zones }; })
+      .attr("fill", "none");
+    // Zone outlines drawn as polygon edges; fill must stay none
+    lineG.select("path").style("fill", "none");
+
+    document.getElementById("status").remove();
+    layout();
+  }).catch(err => {
+    document.getElementById("status").textContent = "Couldn't load map data (" + err.message + "). Check your connection.";
+  });
+
+  // ---------- Hover ----------
+  const hovered = { zone: null, country: null };
+  let lastPointer = null, hoverQueued = false;
+  const inBounds = (b, lon, lat) => lat >= b[0][1] && lat <= b[1][1] &&
+    (b[0][0] <= b[1][0] ? lon >= b[0][0] && lon <= b[1][0] : lon >= b[0][0] || lon <= b[1][0]);
+  const findAt = (list, lon, lat) => list.find(f => inBounds(f.bounds, lon, lat) && d3.geoContains(f, [lon, lat]));
+
+  svg.on("mousemove", ev => {
+    lastPointer = { x: ev.clientX, y: ev.clientY };
+    if (!hoverQueued) { hoverQueued = true; requestAnimationFrame(() => { hoverQueued = false; updateTooltip(); }); }
+  }).on("mouseleave", () => {
+    lastPointer = null; hovered.zone = null; hoverPath.attr("d", null); tooltip.style.opacity = 0;
+  });
+
+  function updateTooltip() {
+    if (!lastPointer || !zones.length) return;
+    const { x, y } = lastPointer;
+    const [lon, lat] = projection.invert([x, y]);
+    const country = findAt(countries, lon, lat);
+    const zone = findAt(zones, lon, lat);
+    if (zone !== hovered.zone) { hovered.zone = zone; hoverPath.attr("d", zone ? path(zone) : null); }
+    const z = zone ? zone.properties.zone : Math.round(lon / 15);
+    const el = barElevation(lon, sun);   // same model as the light bar, so tooltip and shading agree
+    const phase = el > 0 ? "Daylight" : el > -6 ? "Dusk / dawn" : "Night";
+    const places = zone && zone.properties.places ? `<br><span class="muted">${zone.properties.places}</span>` : "";
+    tooltip.innerHTML =
+      `<span class="big">${fmtMin(+slider.value + z * 60)}</span> <span class="muted">${fmtZone(z)}</span><br>` +
+      `<b>${country ? country.properties.name : "Ocean"}</b> · ${phase}` + places;
+    tooltip.style.opacity = 1;
+    let left = x + 14, top = y + 14;
+    if (left + tooltip.offsetWidth > innerWidth - 8) left = x - tooltip.offsetWidth - 14;
+    if (top + tooltip.offsetHeight > innerHeight - 8) top = y - tooltip.offsetHeight - 14;
+    tooltip.style.left = left + "px"; tooltip.style.top = top + "px";
+  }
+
+  // ---------- Controls ----------
+  function setNow() {
+    const n = new Date();
+    dateInput.value = `${n.getUTCFullYear()}-${pad(n.getUTCMonth() + 1)}-${pad(n.getUTCDate())}`;
+    slider.value = n.getUTCHours() * 60 + n.getUTCMinutes();
+    render();
+  }
+  slider.addEventListener("input", render);
+  dateInput.addEventListener("change", () => { if (dateInput.value) render(); });
+  document.getElementById("nowBtn").addEventListener("click", () => { stop(); setNow(); });
+  document.getElementById("fsBtn").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+  });
+
+  let playing = false, last = 0, acc = 0;
+  function tick(t) {
+    if (!playing) return;
+    if (last) acc += (t - last) / 1000 * +speedSel.value * 6; // minutes per second
+    last = t;
+    if (acc >= 1) {
+      const step = Math.floor(acc); acc -= step;
+      slider.value = (+slider.value + step) % 1440;
+      render();
+    }
+    requestAnimationFrame(tick);
+  }
+  function stop() { playing = false; playBtn.textContent = "▶ Play"; }
+  playBtn.addEventListener("click", () => {
+    playing = !playing;
+    playBtn.textContent = playing ? "❚❚ Pause" : "▶ Play";
+    last = 0; acc = 0;
+    if (playing) requestAnimationFrame(tick);
+  });
+
+  let resizeTimer;
+  addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 120); });
+
+  setNow();
+  layout();
+})();
+</script>
+</body>
+</html>
