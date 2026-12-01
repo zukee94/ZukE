@@ -1048,6 +1048,7 @@ try {
   const [world, tz, ...imgs] = await Promise.all([get(WORLD_URL, "borders"), get(TZ_URL, "time zones"), ...DATA.map(c => loadImg(flagUrl(c.code, 640)))]);
   $("status").textContent = "Shaping the globe…"; await nextFrame();
   features = topojson.feature(world, world.objects.countries).features;
+  for (const f of features) if (f.id == null && f.properties.name === "Kosovo") f.id = "XK";   // has no id in the map file
   zones = tz.features.filter(f => f.geometry);
   for (const f of zones) for (const p of polysOf(f)) if (d3.geoArea({ type: "Polygon", coordinates: p }) > 2 * Math.PI) p.forEach(r => r.reverse());
   for (const f of [...features, ...zones]) f.bounds = d3.geoBounds(f);
