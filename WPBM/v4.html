@@ -115,6 +115,7 @@
   button { background: rgba(26,8,16,.7); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
   button:hover { border-color: rgba(255,140,165,.5); }
   #play { width: 40px; height: 40px; padding: 0; border-radius: 50%; flex: none; font-size: 14px; line-height: 1; }
+  #nowBtn { flex: none; height: 40px; padding: 0 14px; border-radius: 20px; font-size: 13px; }
   input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); cursor: pointer; margin: 0; height: 24px; }
   .caption { display: flex; justify-content: center; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; text-align: center; }
   #allBtn { background: none; border: 0; padding: 6px 4px; font-size: 12px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
@@ -156,6 +157,7 @@
     <button id="play" aria-label="Play">▶</button>
     <input type="range" id="slider" min="0" max="1439" step="1" value="720" aria-label="Time of day (UTC)">
     <div class="readout" id="readout">--:--<small>UTC</small></div>
+    <button id="nowBtn" title="Back to the current time">Now</button>
   </div>
   <div class="caption"><span id="caption"></span><button id="allBtn">All countries</button></div>
 </footer>
@@ -1035,6 +1037,7 @@ function playTick(dt) {
 }
 $("play").addEventListener("click", () => setPlaying(!playing));
 slider.addEventListener("input", render);
+$("nowBtn").addEventListener("click", () => { setPlaying(false); setNow(); });
 if (trends) $("caption").textContent = "Share of Google searches that are porn, by hour · typical day, 19–26 Nov 2026";
 else { $("caption").textContent = "No search data. Run build-all.mjs to create it."; $("allBtn").hidden = true; }
 
