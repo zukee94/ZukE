@@ -1213,9 +1213,25 @@ async function loadDetector() {
   });
   return detector;
 }
-const PERSON_SCORE = .55;                                 // stricter than before: posters, coats and shadows don't count
+// A detection counts as a person only if it is very confident, or fairly confident AND something is
+// moving inside its box. Furniture, posters and coats never move; people always do a little.
+const SURE_SCORE = .75, MAYBE_SCORE = .55, MOTION_MIN = 6;   // MOTION_MIN: average pixel change (0-255) inside the box
+const motionCv = document.createElement("canvas"); motionCv.width = 80; motionCv.height = 60;
+const motionCtx = motionCv.getContext("2d", { willReadFrequently: true });
+let prevFrame = null, lastMotion = 0;
+function motionIn(box) {                                   // how much the picture changed inside the box since the last check
+  motionCtx.drawImage(camVideo, 0, 0, 80, 60);
+  const cur = motionCtx.getImageData(0, 0, 80, 60).data, prev = prevFrame; prevFrame = cur;
+  if (!prev || !box || !camVideo.videoWidth) return 0;
+  const sx = 80 / camVideo.videoWidth, sy = 60 / camVideo.videoHeight;
+  const x0 = Math.max(0, Math.floor(box.originX * sx)), y0 = Math.max(0, Math.floor(box.originY * sy));
+  const x1 = Math.min(80, Math.ceil((box.originX + box.width) * sx)), y1 = Math.min(60, Math.ceil((box.originY + box.height) * sy));
+  let sum = 0, n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * 80 + x) * 4; sum += Math.abs(cur[i] - prev[i]) + Math.abs(cur[i + 1] - prev[i + 1]); n += 2; }
+  return n ? sum / n : 0;
+}
 async function startScan() {
-  scanning = true; lastSeen = performance.now(); camChip.hidden = false; lastScore = 0;
+  scanning = true; lastSeen = performance.now(); camChip.hidden = false; lastScore = 0; prevFrame = null; lastMotion = 0;
   try {
     const [d, s] = await Promise.all([loadDetector(), navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } })]);
     if (!scanning) { s.getTracks().forEach(t => t.stop()); return; }
@@ -1224,8 +1240,10 @@ async function startScan() {
     scanTimer = setInterval(() => {
       if (!scanning || camVideo.readyState < 2) return;
       const now = performance.now(), dets = d.detectForVideo(camVideo, now).detections;
-      lastScore = dets.reduce((m, x) => Math.max(m, x.categories[0]?.score || 0), 0);
-      if (lastScore >= PERSON_SCORE) lastSeen = now;
+      const best = dets.reduce((m, x) => (x.categories[0]?.score || 0) > (m ? m.categories[0].score : 0) ? x : m, null);
+      lastScore = best ? best.categories[0].score : 0;
+      lastMotion = motionIn(best && best.boundingBox);
+      if (lastScore >= SURE_SCORE || (lastScore >= MAYBE_SCORE && lastMotion >= MOTION_MIN)) lastSeen = now;
       else if (now - lastSeen > EMPTY_MS) { stopScan(); camState = "room empty: back to welcome"; showSplash(); }
     }, 500);
   } catch (e) {
@@ -1253,7 +1271,8 @@ permission: ${camDenied ? "denied" : camOK ? "granted" : "not granted"}
 ` +
       `idle: ${idle}s (checks after ${IDLE_MS / 1000}s)   page ${document.hidden ? "HIDDEN" : "visible"}
 ` +
-      (scanning ? `person score: ${lastScore.toFixed(2)} (needs ${PERSON_SCORE})   nobody for ${Math.round((now - lastSeen) / 1000)}s of ${EMPTY_MS / 1000}s` : "not scanning");
+      (scanning ? `person score: ${lastScore.toFixed(2)} (counts at ${SURE_SCORE}, or ${MAYBE_SCORE} if moving)   movement: ${lastMotion.toFixed(1)} (needs ${MOTION_MIN})
+` + `nobody for ${Math.round((now - lastSeen) / 1000)}s of ${EMPTY_MS / 1000}s` : "not scanning");
     if (scanning && camVideo.srcObject && !dbg.querySelector("video")) {
       const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = camVideo.srcObject; v.play().catch(() => {}); dbg.appendChild(v);
     } else if (!scanning) dbg.querySelector("video")?.remove();
