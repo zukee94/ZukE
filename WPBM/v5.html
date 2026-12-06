@@ -121,6 +121,8 @@
   button { background: rgba(26,8,16,.7); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
   button:hover { border-color: rgba(255,140,165,.5); }
   #play { width: 40px; height: 40px; padding: 0; border-radius: 50%; flex: none; font-size: 14px; line-height: 1; }
+  #soundBtn { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 16px; }
+  #soundBtn.off { opacity: .45; text-decoration: line-through; }
   #nowBtn { flex: none; height: 40px; padding: 0 14px; border-radius: 20px; font-size: 13px; }
   input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); cursor: pointer; margin: 0; height: 24px; }
   .caption { display: flex; justify-content: center; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; text-align: center; }
@@ -172,6 +174,7 @@
 </div>
 <div id="camChip" hidden>Camera on · checking if anyone's here</div>
 <video id="camVideo" playsinline muted hidden></video>
+<audio id="mood" src="audio/mood.mp3" loop preload="none"></audio>
 <div id="stage">
   <canvas id="windows" aria-hidden="true"></canvas><div id="lit" aria-hidden="true"></div>
   <canvas id="globe" tabindex="0" aria-label="Globe. Drag to rotate, scroll or pinch to zoom, or use the arrow keys and plus or minus; Home resets the view. Click a country to reveal it and see its 24-hour timeline."></canvas>
@@ -186,6 +189,7 @@
     <button id="play" aria-label="Play">▶</button>
     <input type="range" id="slider" min="0" max="1439" step="1" value="720" aria-label="Time of day (UTC)">
     <div class="readout" id="readout">--:--<small>UTC</small></div>
+    <button id="soundBtn" aria-label="Mute music" title="Music on/off">♪</button>
     <button id="nowBtn" title="Back to the current time">Now</button>
   </div>
   <div class="caption"><span id="caption"></span><button id="allBtn">All countries</button></div>
@@ -1123,10 +1127,10 @@ if (trends) $("caption").textContent = "Share of Google searches that are porn, 
 else { $("caption").textContent = "No search data. Run build-all.mjs to create it."; $("allBtn").hidden = true; }
 
 // ---------- Welcome screen ----------
-const splash = $("splash"), IDLE_MS = 120000, EMPTY_MS = 15000;
+const splash = $("splash"), IDLE_MS = 120000, EMPTY_MS = 10000;
 let splashUp = true, lastInput = performance.now();
 function showSplash() {
-  setPlaying(false); closePanel();
+  setPlaying(false); closePanel(); musicOff();
   splashUp = true; splash.classList.remove("gone"); splash.removeAttribute("aria-hidden");
   $("enter").focus({ preventScroll: true });
 }
@@ -1135,14 +1139,40 @@ function hideSplash() {
   splash.classList.add("gone"); splash.setAttribute("aria-hidden", "true");
   canvas.focus({ preventScroll: true });
 }
-$("enter").addEventListener("click", () => { hideSplash(); askCamera(); });
+$("enter").addEventListener("click", () => { hideSplash(); musicOn(); askCamera(); });
+
+// ---------- Background music ----------
+// Starts softly after entering (browsers only allow sound after a click), fades out when the
+// welcome screen comes back. The ♪ button mutes it, and the choice is remembered.
+const mood = $("mood"), MUSIC_VOL = .16, soundBtn = $("soundBtn");
+let muted = false, fadeId = 0;
+try { muted = localStorage.getItem("moodMuted") === "1"; } catch {}
+function fadeTo(v, ms, done) {
+  cancelAnimationFrame(fadeId);
+  const v0 = mood.volume, t0 = performance.now();
+  const step = t => { const p = Math.min(1, (t - t0) / ms); mood.volume = v0 + (v - v0) * p; if (p < 1) fadeId = requestAnimationFrame(step); else if (done) done(); };
+  fadeId = requestAnimationFrame(step);
+}
+function musicOn() {
+  if (muted || splashUp) return;
+  mood.volume = 0; mood.play().then(() => fadeTo(MUSIC_VOL, 3000)).catch(() => {});
+}
+function musicOff() { fadeTo(0, 1200, () => mood.pause()); }
+function paintSound() { soundBtn.classList.toggle("off", muted); soundBtn.setAttribute("aria-label", muted ? "Play music" : "Mute music"); }
+soundBtn.addEventListener("click", () => {
+  muted = !muted; paintSound();
+  try { localStorage.setItem("moodMuted", muted ? "1" : "0"); } catch {}
+  muted ? musicOff() : musicOn();
+});
+paintSound();
+document.addEventListener("visibilitychange", () => { if (document.hidden) mood.pause(); else if (!muted && !splashUp) musicOn(); });
 for (const ev of ["pointerdown", "pointermove", "wheel", "keydown", "touchstart"])
   addEventListener(ev, () => { lastInput = performance.now(); if (scanning) stopScan(); }, { passive: true, capture: true });
 
 // ---------- Empty-room check (camera) ----------
 // Permission is asked once, on entering. The camera then stays OFF until nobody has touched the
 // page for 2 minutes; only then it looks for people, on this device only (nothing is recorded or sent).
-// If nobody is seen for 15 seconds, the welcome screen comes back. Any interaction turns it off.
+// If nobody is seen for 10 seconds, the welcome screen comes back. Any interaction turns it off.
 const camVideo = $("camVideo"), camChip = $("camChip");
 let camOK = false, scanning = false, stream = null, detector = null, lastSeen = 0, scanTimer = 0;
 async function askCamera() {
