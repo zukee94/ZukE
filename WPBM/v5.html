@@ -1,0 +1,1099 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden Daylight Globe</title>
+<style>
+  :root {
+    --bg: #0a0407;
+    --panel: rgba(26, 8, 16, .8);
+    --border: rgba(255, 110, 140, .22);
+    --text: #fbeef1;
+    --muted: #b8949f;
+    --accent: #ff4d6d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  /* ---------- Full-screen stage ---------- */
+  #stage { position: fixed; inset: 0; }
+  #map, #light { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #light { pointer-events: none; }
+  .status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+
+  .ocean { fill: var(--ocean); }
+  .land { fill: var(--land); }
+  .borders { fill: none; stroke: var(--border-line); stroke-width: .5; stroke-opacity: .6; stroke-linejoin: round; }
+  .coast { fill: none; stroke: var(--border-line); stroke-width: .6; stroke-opacity: .45; }
+  .zone { stroke: none; }
+  .zone-lines { fill: none; stroke: var(--zone-line); stroke-width: .8; stroke-dasharray: 4 3; stroke-linejoin: round; }
+  .zone-hover { fill: rgba(255, 220, 150, .12); stroke: var(--accent); stroke-width: 1.6; pointer-events: none; }
+
+  /* ---------- Time-zone strip (top) ---------- */
+  #strip { z-index: 2; position: absolute; left: 0; right: 0; top: 0; height: 40px; display: block; }
+  .cell .bg { stroke: rgba(0,0,0,.35); stroke-width: 1; }
+
+  /* ---------- Time-zone side panel (exists only while open) ---------- */
+  .cell { cursor: pointer; }
+  .cell.sel .bg { stroke: var(--accent); stroke-width: 2; }
+  .cell:focus-visible { outline: none; }
+  .cell:focus-visible .bg { stroke: #fff; stroke-width: 2; }
+  .zone-selected { fill: rgba(255,77,109,.18); stroke: var(--accent); stroke-width: 1.4; pointer-events: none; }
+  .zone-panel {
+    position: fixed; top: 52px; width: min(320px, calc(100vw - 24px)); z-index: 6;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: rgba(26,8,16,.93); border: 1px solid var(--border); border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.55);
+    animation: panelIn .2s ease-out;
+  }
+  .zone-panel:focus { outline: none; }
+  .zone-panel.right { right: 12px; --from: 24px; }
+  .zone-panel.left { left: 12px; --from: -24px; }
+  @keyframes panelIn { from { opacity: 0; transform: translateX(var(--from)); } }
+  @media (prefers-reduced-motion: reduce) { .zone-panel { animation: none; } }
+  .zp-head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 14px 12px 16px; border-bottom: 1px solid var(--border); }
+  .zp-head > div { flex: 1; min-width: 0; }
+  .zp-zone { color: var(--accent); font-weight: 600; font-size: 13px; }
+  .zp-time { font-size: 30px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .zp-sub { color: var(--muted); font-size: 12px; }
+  .zp-close { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; border-radius: 8px; flex: none; }
+  .zp-body { overflow-y: auto; padding: 12px 16px 16px; scrollbar-width: thin; scrollbar-color: rgba(200,130,150,.5) transparent; }
+  .zp-body h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .zp-body h2:not(:first-child) { margin-top: 16px; }
+  .zp-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 13px; }
+  .zp-row .n { color: var(--muted); width: 18px; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+  .zp-row img { width: 27px; height: 18px; object-fit: cover; border-radius: 3px; flex: none; }
+  .zp-row .name { flex: 1; min-width: 0; }
+  .zp-row .name small { color: var(--muted); display: block; }
+  .zp-row .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .zp-row .hrs { color: var(--muted); width: 88px; flex: none; font-variant-numeric: tabular-nums; }
+  .zp-row.first .name, .zp-row.now .name { font-weight: 600; }
+  .zp-row.now .hrs { color: var(--accent); }
+  .zp-zone img { width: 24px; height: 16px; object-fit: cover; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  .zp-back { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; border-radius: 8px; flex: none; }
+  .zp-back[hidden] { display: none; }
+  .day { width: 100%; height: auto; display: block; margin: 2px 0 10px; overflow: visible; }
+  .day .hit { fill: transparent; }
+  .day .hb { cursor: pointer; }
+  .day .hb path { fill: #7d3a4d; }
+  .day .hb:hover path { fill: #b0576e; }
+  .day .hb.peak path { fill: #ff4d6d; filter: drop-shadow(0 0 5px rgba(255,45,85,.9)); }
+  .day .hb.now path { fill: #fff; }
+  .day .hb.now.peak path { fill: #fff; filter: drop-shadow(0 0 6px rgba(255,45,85,1)); }
+  .day text { font-size: 11px; text-anchor: middle; fill: var(--text); font-weight: 600; pointer-events: none; paint-order: stroke; stroke: #1a0810; stroke-width: 3px; stroke-linejoin: round; }
+  .day text.tk { fill: var(--muted); font-weight: 400; font-size: 10px; stroke: none; }
+  .day .ax { stroke: rgba(255,140,165,.25); }
+  .zp-stat { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; }
+  .zp-stat span { color: var(--muted); }
+  .zp-stat b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .zp-note { color: var(--muted); font-size: 11px; margin: 14px 0 0; }
+  .cell .off { fill: var(--muted); font-size: 9.5px; text-anchor: middle; }
+  .cell .time { fill: var(--text); font-size: 11px; font-weight: 600; text-anchor: middle; font-variant-numeric: tabular-nums; }
+  .cell.noon .time { fill: var(--accent); }
+
+  /* ---------- Tooltip ---------- */
+  .tooltip {
+    position: fixed; pointer-events: none; background: rgba(26,8,16,.93); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 10px; font-size: 12px; max-width: 280px; opacity: 0; transition: opacity .1s;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45); z-index: 5;
+  }
+  .tooltip b { font-weight: 600; }
+  .tooltip .muted { color: var(--muted); }
+  .tooltip .big { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Timeline (bottom) ---------- */
+  footer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; padding: 10px 24px 14px; display: grid; gap: 4px; max-width: 1080px; margin: 0 auto; }
+  .timeline { display: flex; align-items: center; gap: 16px; }
+  .readout { text-shadow: 0 0 14px rgba(255,45,85,.65); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .readout small { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+  button { background: rgba(26,8,16,.7); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: rgba(255,140,165,.5); }
+  #play { width: 40px; height: 40px; padding: 0; border-radius: 50%; flex: none; font-size: 14px; line-height: 1; }
+  #nowBtn { flex: none; height: 40px; padding: 0 14px; border-radius: 20px; font-size: 13px; }
+  input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); cursor: pointer; margin: 0; height: 24px; }
+  .caption { display: flex; justify-content: center; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; text-align: center; }
+  #allBtn { background: none; border: 0; padding: 6px 4px; font-size: 12px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  #allBtn[hidden] { display: none; }
+  @media (max-width: 640px) { footer { padding: 8px 14px 12px; } .timeline { gap: 12px; } .readout { font-size: 17px; } .cell .time { display: none; } }
+
+  /* ---------- Globe ---------- */
+  #stage { background: #070204; }
+  #lit { position: absolute; inset: 0; overflow: hidden; }
+  #lit canvas { position: absolute; opacity: 0; transition: opacity 2.4s ease-in-out; }
+  #windows { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgba(7,2,4,.92) 0, rgba(7,2,4,.8) 84px, transparent 170px), radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(7,2,4,.5) 100%); }
+  #globe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; cursor: grab; }
+  #globe:focus-visible { box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
+  #labels { z-index: 1; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .glabel { position: absolute; left: 0; top: 0; visibility: hidden; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--text);
+    text-shadow: 0 0 3px #12040a, 0 0 3px #12040a, 0 1px 4px #12040a; font-variant-numeric: tabular-nums; }
+  .glabel.top { color: #ff8fa6; text-shadow: 0 0 8px #ff2d55, 0 0 3px #12040a; }
+  .tooltip img { width: 21px; height: 14px; object-fit: cover; border-radius: 2px; vertical-align: -2px; }
+  button.zp-row { width: calc(100% + 8px); background: none; border: 0; border-radius: 6px; text-align: left; padding: 5px 4px; margin: 0 -4px; }
+  button.zp-row:hover { background: rgba(255,255,255,.06); }
+  button.zp-row.picked { background: rgba(255,77,109,.18); }
+  button.zp-row.picked .name { font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="windows" aria-hidden="true"></canvas><div id="lit" aria-hidden="true"></div>
+  <canvas id="globe" tabindex="0" aria-label="Globe. Drag to rotate, scroll or pinch to zoom, or use the arrow keys and plus or minus; Home resets the view. Click a country to reveal it and see its 24-hour timeline."></canvas>
+  <svg id="strip" aria-label="Local time by time zone"></svg>
+  
+  <div class="status" id="status">Loading globe…</div>
+</div>
+<div class="tooltip" id="tooltip"></div>
+
+<footer>
+  <div class="timeline">
+    <button id="play" aria-label="Play">▶</button>
+    <input type="range" id="slider" min="0" max="1439" step="1" value="720" aria-label="Time of day (UTC)">
+    <div class="readout" id="readout">--:--<small>UTC</small></div>
+    <button id="nowBtn" title="Back to the current time">Now</button>
+  </div>
+  <div class="caption"><span id="caption"></span><button id="allBtn">All countries</button></div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<!-- Generated by build-all.mjs; the globe still works (flat, without flags) if it's missing -->
+<script src="data/trends-all.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const WORLD_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json";
+const TZ_URL = "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_10m_time_zones.geojson";
+// Trends country code -> world-atlas country id
+const ATLAS_ID = {NP:"524",PG:"598",PK:"586",MM:"104",MN:"496",BD:"050",IN:"356",MW:"454",ZM:"894",ET:"231",MX:"484",LK:"144",NG:"566",BR:"076",PH:"608",US:"840",TR:"792",CO:"170",ZA:"710",CA:"124",CL:"152",PE:"604",JM:"388",TT:"780",PR:"630",AR:"032",PT:"620",GH:"288",ES:"724",IE:"372",GB:"826",MA:"504",BA:"070",DZ:"012",IT:"380",ZW:"716",EG:"818",RO:"642",RU:"643",KE:"404",TZ:"834",UG:"800",IR:"364",IQ:"368",AF:"004",AZ:"031",AE:"784",UZ:"860",KH:"116",TH:"764",VN:"704",ID:"360",MY:"458",SG:"702",AU:"036",KR:"410",NZ:"554"};
+
+const TALL = 0.5;                // height of a 100% shape, in globe radii
+const AMP = 0.05;                 // of which the cloth swelling around its base
+const TEX_W = 4096, TEX_H = 2048; // painted map
+const GW = 2048, GH = 1024;       // bulge-shape grid
+
+const $ = id => document.getElementById(id);
+const rad = Math.PI / 180;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pad = n => String(n).padStart(2, "0");
+const fmtMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
+const fmtZone = z => {
+  if (z === 0) return "UTC";
+  const a = Math.abs(z), h = Math.floor(a), m = Math.round((a - h) * 60);
+  return "UTC" + (z > 0 ? "+" : "−") + h + (m ? ":" + pad(m) : "");
+};
+const fmtShort = o => o === 0 ? "UTC" : (o > 0 ? "+" : "−") + Math.abs(o);
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const slider = $("slider"), tooltip = $("tooltip"), footerEl = document.querySelector("footer");
+
+// ---------- Search data ----------
+const td = window.TRENDS_DATA;
+const trends = td && Array.isArray(td.countries) && td.countries.length && td.countries[0].hourly && td.countries[0].offsets ? td : null;
+const DATA = trends ? trends.countries : [];
+const byCode = Object.fromEntries(DATA.map((c, i) => [c.code, { c, idx: i + 1 }]));   // idx 0 = no data
+const flagUrl = (code, w) => `https://flagcdn.com/w${w}/${code.toLowerCase()}.png`;
+const nameOf = code => byCode[code]?.c.name || code;
+const maxScore = Math.max(1e-9, ...DATA.filter(c => !c.small).flatMap(c => c.hourly));
+const pctTxt = s => { const p = s / maxScore * 100; return p > 100.5 ? ">100%" : p > 0 && p < 1 ? "<1%" : Math.round(p) + "%"; };
+// countries with too few people online are shown but never ranked
+const rankAt = (h, list, all) => list.filter(c => all || !c.small)
+  .map(c => ({ code: c.code, score: c.hourly[h], c })).sort((a, b) => !!a.c.small - !!b.c.small || b.score - a.score);
+const columnOf = o => clamp(Math.sign(o) * Math.floor(Math.abs(o) + 0.25), -12, 12);
+const hourNow = () => Math.floor(+slider.value / 60) % 24;
+
+// ---------- Sun ----------
+function subsolarLon(date) {
+  const day = Math.floor((date - Date.UTC(date.getUTCFullYear(), 0, 1)) / 864e5);
+  const hours = date.getUTCHours() + date.getUTCMinutes() / 60;
+  const g = 2 * Math.PI / 365 * (day + (hours - 12) / 24);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  return ((-15 * (hours - 12 + eq / 60) + 540) % 360 + 360) % 360 - 180;
+}
+let sunLon = 0;
+const barElevation = lon => 90 - Math.abs((((lon - sunLon) % 360) + 540) % 360 - 180);
+const phaseOf = lon => { const e = barElevation(lon); return e > 0 ? "Daylight" : e > -6 ? "Dusk / dawn" : "Night"; };
+function currentDate() { const n = new Date(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate(), 0, +slider.value)); }
+
+// ---------- 3D scene ----------
+const canvas = $("globe");
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
+catch (e) { $("status").textContent = "This browser can't show 3D (WebGL is unavailable)."; throw e; }
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // colours are painted as they should appear
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 60);
+const controls = new OrbitControls(camera, canvas);
+controls.enablePan = false; controls.enableDamping = !reduced; controls.dampingFactor = 0.08;
+let dirty = true, fly = null;
+controls.addEventListener("change", () => { dirty = true; });
+controls.addEventListener("start", () => { fly = null; });
+
+const dirOf = (lon, lat) => new THREE.Vector3(Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad), Math.cos(lat * rad) * Math.cos(lon * rad));
+
+// Bulge shapes: for each grid cell, which country it is in and how far the cloth is pushed up (0..1)
+const idGrid = new Uint8Array(GW * GH), profGrid = new Float32Array(GW * GH);
+const anchor = {};                               // code -> { lon, lat } of its highest point
+const values = new Float32Array(256);            // current height per country (0..1), animated
+const targets = new Float32Array(256);
+const tVal = new THREE.DataTexture(values, 256, 1, THREE.RedFormat, THREE.FloatType);
+tVal.minFilter = tVal.magFilter = THREE.NearestFilter; tVal.needsUpdate = true;
+
+const uniforms = {
+  tMap: { value: null }, tFlag: { value: null }, tFold: { value: null }, tGlow: { value: null }, tProf: { value: null }, tId: { value: null }, tVal: { value: tVal },
+  uAmp: { value: AMP }, uTall: { value: TALL }, uSun: { value: 0 }, uLight: { value: new THREE.Vector3() }, uSel: { value: 0 }, uHover: { value: 0 }
+};
+const HEIGHT_GLSL = `
+  uniform sampler2D tProf, tId, tVal; uniform float uAmp;
+  float idAt(vec2 u){ return floor(texture2D(tId, u).r * 255. + .5); }
+  float valAt(float id){ return texture2D(tVal, vec2((id + .5) / 256., .5)).r; }
+  float hAt(vec2 u){ return texture2D(tProf, u).r * valAt(idAt(u)) * uAmp; }
+  vec3 dirAt(vec2 u){ float lo = (u.x - .5) * 6.28318530718, la = (u.y - .5) * 3.14159265359;
+    return vec3(cos(la) * sin(lo), sin(la), cos(la) * cos(lo)); }
+  vec3 posAt(vec2 u){ return dirAt(u) * (1. + hAt(u)); }
+`;
+const SHADE_GLSL = `
+  uniform float uSun, uSel, uHover; uniform vec3 uLight;
+  float sunEl(float lonDeg){ return 90. - abs(mod(lonDeg - uSun + 540., 360.) - 180.); }
+  float dayAt(float lonDeg){ return smoothstep(-10., 14., sunEl(lonDeg)); }
+  // lo: how much light is left at night
+  vec3 shade(vec3 col, vec3 N, vec3 up, vec3 V, float lonDeg, float id, float gloss, float edge, float lo){
+    col *= .66 + .6 * max(dot(N, uLight), 0.);
+    // straight daylight bar by longitude, 12 hours wide, with a hot dusk/dawn edge
+    float el = sunEl(lonDeg), day = dayAt(lonDeg);
+    col = mix(mix(col, vec3(dot(col, vec3(.3, .59, .11))), .18) * vec3(.88, .7, .86) * lo, col * vec3(1.2, 1.16, 1.12) + vec3(.03, .02, .02), day);
+    col += vec3(1., .34, .22) * .3 * exp(-pow((el + 1.) / 5., 2.));
+    // white highlight, 60% -> 0%
+    col = mix(col, vec3(1.), .6 * gloss * pow(max(dot(N, normalize(uLight + V)), 0.), 34.));
+    col += vec3(1., .12, .25) * .38 * pow(1. - max(dot(N, V), 0.), 3.);      // red rim light
+    if (uSel > .5 && abs(id - uSel) < .5) col = mix(col, vec3(1., .45, .55), .6 * edge);
+    if (uHover > .5 && abs(id - uHover) < .5) col += .07;
+    return col;
+  }
+`;
+const globeMat = new THREE.ShaderMaterial({
+  uniforms,
+  vertexShader: HEIGHT_GLSL + `
+    varying vec2 vUv; varying vec3 vPos;
+    void main(){ vUv = uv; vPos = posAt(uv); gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.); }`,
+  fragmentShader: HEIGHT_GLSL + SHADE_GLSL + `
+    uniform sampler2D tMap, tFlag, tGlow, tFold;
+    varying vec2 vUv; varying vec3 vPos;
+    void main(){
+      bool shown = uSel > .5 && abs(idAt(vUv) - uSel) < .5;           // only the clicked country shows its flag
+      vec3 col = shown ? texture2D(tFlag, vUv).rgb : texture2D(tMap, vUv).rgb;
+      float id = idAt(vUv), prof = texture2D(tProf, vUv).r, val = valAt(id);
+      vec3 up = dirAt(vUv), N = up;
+      vec2 e = vec2(1.25 / ${GW}., 1.25 / ${GH}.);
+      if (abs(vUv.y - .5) < .47 && id > .5)
+        N = normalize(cross(posAt(vUv + vec2(e.x, 0.)) - posAt(vUv - vec2(e.x, 0.)), posAt(vUv + vec2(0., e.y)) - posAt(vUv - vec2(0., e.y))));
+      vec3 V = normalize(cameraPosition - vPos);
+      vec3 gl = texture2D(tGlow, vUv).rgb;
+      float sea = 1. - smoothstep(.45, .8, gl.b), day = dayAt((vUv.x - .5) * 360.);
+      vec3 sheen = vec3(0.);
+      if (sea > .01) {                                // ocean: draped silk folds with a velvet bloom
+        vec2 f = vec2(1.5 / 1024., 1.5 / 512.);
+        float cl = max(cos((vUv.y - .5) * 3.14159265), .12);
+        float dx = (texture2D(tFold, vUv + vec2(f.x, 0.)).r - texture2D(tFold, vUv - vec2(f.x, 0.)).r) / cl;
+        float dy = texture2D(tFold, vUv + vec2(0., f.y)).r - texture2D(tFold, vUv - vec2(0., f.y)).r;
+        vec3 E = normalize(vec3(up.z, 0., -up.x)), Nn = cross(up, E);
+        vec3 Nf = normalize(up - (E * dx + Nn * dy) * 4.2 * sea);
+        N = normalize(mix(N, Nf, sea));
+        float nv = max(dot(Nf, V), 0.), hl = max(dot(Nf, normalize(uLight + V)), 0.);
+        sheen = (vec3(.85, .16, .34) * pow(1. - nv, 2.2) * .55                 // velvet: glows where it turns away
+               + vec3(1., .5, .62) * (pow(hl, 14.) * .2 + pow(hl, 60.) * .22)  // silk: long soft streaks
+                ) * sea * mix(.34, .85, day);
+        vec2 nap = vUv * vec2(3800., 1900.); float nf = fwidth(nap.x) + fwidth(nap.y);
+        col *= 1. + (fract(sin(dot(floor(nap), vec2(12.9898, 78.233))) * 43758.5453) - .5) * .16 * sea * (1. - smoothstep(.6, 1.8, nf));
+      }
+      // woven cloth, fading out when too fine to draw
+      vec2 w = vUv * vec2(2600., 1300.), fw = fwidth(w);
+      if (id > .5) {
+        float fade = 1. - smoothstep(.25, .7, max(fw.x, fw.y));
+        vec2 g = abs(fract(w) - .5);
+        col *= 1. - .16 * fade * max(smoothstep(.3, .5, g.x), smoothstep(.3, .5, g.y));
+      }
+      float g = id > .5 ? smoothstep(0., .12, val * prof) : 0.;
+      col = shade(col, N, up, V, (vUv.x - .5) * 360., id, g, 1. - smoothstep(0., .22, prof), mix(.42, .66, step(.5, id)));
+      col *= .55 + .45 * smoothstep(0., .45, dot(up, V));   // darker limb
+      col += sheen;
+      float neon = gl.r;
+      col += (vec3(1., .10, .20) * min(neon, .5) * 1.1 + vec3(1., .52, .56) * smoothstep(.42, 1., neon) * .65) * smoothstep(0., .3, dot(up, V));
+      gl_FragColor = vec4(col, 1.);
+    }`
+});
+function globeGeometry(nx, ny) {
+  const n = (nx + 1) * (ny + 1), uv = new Float32Array(n * 2), ix = new Uint32Array(nx * ny * 6);
+  let p = 0, q = 0;
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { uv[p++] = i / nx; uv[p++] = j / ny; }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+    ix[q++] = a; ix[q++] = b; ix[q++] = d; ix[q++] = a; ix[q++] = d; ix[q++] = c;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(ix, 1));
+  return g;
+}
+const globe = new THREE.Mesh(globeGeometry(400, 200), globeMat);
+globe.frustumCulled = false; globe.visible = false; scene.add(globe);
+
+// One shape per country, rising from its highest point: a flared foot, a shaft and a rounded head.
+// The country's flag is stretched over it like cloth: each ring of the shape shows a ring of ground.
+const MAX_SHAPES = 256, RINGS = 72, SIDES = 44;
+const shapeUv = new Float32Array(MAX_SHAPES * 2), shapeR = new Float32Array(MAX_SHAPES), shapeId = new Float32Array(MAX_SHAPES);
+const shapeGeo = new THREE.InstancedBufferGeometry();
+{
+  const p = [], ix = [];
+  for (let j = 0; j <= RINGS; j++) for (let i = 0; i <= SIDES; i++) p.push(i / SIDES, j / RINGS, 0);
+  for (let j = 0; j < RINGS; j++) for (let i = 0; i < SIDES; i++) { const a = j * (SIDES + 1) + i, b = a + 1, c = a + SIDES + 1, d = c + 1; ix.push(a, b, d, a, d, c); }
+  shapeGeo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  shapeGeo.setIndex(ix);
+  shapeGeo.setAttribute("aUv", new THREE.InstancedBufferAttribute(shapeUv, 2));
+  shapeGeo.setAttribute("aR", new THREE.InstancedBufferAttribute(shapeR, 1));
+  shapeGeo.setAttribute("aId", new THREE.InstancedBufferAttribute(shapeId, 1));
+  shapeGeo.instanceCount = 0;
+}
+// trunk radius: follows the data, like the height; the head is always the same shape on top of it
+const shaftR = h => Math.min(.011 + .036 * h / TALL, .34 * h);
+const shapes = new THREE.Mesh(shapeGeo, new THREE.ShaderMaterial({
+  uniforms, side: THREE.DoubleSide,
+  vertexShader: HEIGHT_GLSL + `
+    attribute vec2 aUv; attribute float aR, aId; uniform float uTall;
+    varying vec2 vUv; varying vec3 vPos, vN, vUp; varying float vId, vT, vVein;
+    float VEIN = 0.;
+    vec2 groundUv(float t, float th, float foot){
+      float g = min(max(foot, .085), aR) * pow(1. - t, 1.1), la = (aUv.y - .5) * 3.14159265359;
+      return aUv + vec2(g * cos(th) / max(cos(la), .15) / 6.28318530718, g * sin(th) / 3.14159265359);
+    }
+    vec3 P(float t, float th, float h, float rs, float foot){
+      vec3 A = dirAt(aUv), E = normalize(vec3(A.z, 0., -A.x)), U = cross(A, E);
+      float seed = fract(sin(aId * 12.9898) * 43758.5453);
+      // a fat, knobbly trunk with a swollen head and a thick rim under it
+      float r, z, headH = 1.9 * rs, zt = max(h - headH, 0.), zf = min(.14 * h, 1.4 * rs);
+      if (t < .2)       { float s = t / .2;          r = rs * 1.08 + (foot - rs * 1.08) * pow(1. - s, 2.2); z = min(zf, zt) * s * s; }
+      else if (t < .56) { float s = (t - .2) / .36;  r = rs * (1.08 + .1 * sin(3.14159 * s) - .08 * s); z = mix(min(zf, zt), zt, s); }
+      else if (t < .64) { float s = (t - .56) / .08; r = rs * (1. - .1 * sin(3.14159 * s)); z = zt + .08 * rs * s; }          // the neck
+      else if (t < .7)  { float s = (t - .64) / .06; r = rs * (.92 + .78 * s * s * (3. - 2. * s)); z = zt + .08 * rs + .1 * rs * s; }   // the rim
+      else              { float a = (t - .7) / .3 * 1.5707963; r = rs * 1.7 * pow(max(cos(a), 0.), .62); z = zt + .18 * rs + 1.72 * rs * sin(a); }
+      // veins: raised, wandering cords along the trunk
+      float tr = smoothstep(.16, .24, t) * (1. - smoothstep(.52, .58, t));
+      float v1 = pow(max(sin(th * 2. + z / max(rs, 1e-4) * .55 + sin(z / max(rs, 1e-4) * .9 + seed * 9.) * 1.3 + seed * 6.), 0.), 26.);
+      float v2 = pow(max(sin(th * 3. - z / max(rs, 1e-4) * .4 + seed * 3.), 0.), 40.) * .7;
+      VEIN = (v1 + v2) * tr;
+      r *= 1. + .16 * VEIN + .05 * sin(th * 5. + z / max(rs, 1e-4) * 1.7 + seed * 4.) * tr;       // lumpy
+      // a slight lean, different for each country
+      float zz = z;
+      z /= max(h, 1e-5);
+      float base = hAt(aUv), lean = (seed - .5) * .9 * pow(clamp(zz / max(h, 1e-5), 0., 1.), 2.) * h;
+      vec3 side = E * cos(seed * 6.2831) + U * sin(seed * 6.2831);
+      return A * (1. + base * smoothstep(0., .12, z) + z * max(h - base, 0.) - .004 * (1. - smoothstep(0., .05, z))) + (E * cos(th) + U * sin(th)) * r + side * lean;
+    }
+    void main(){
+      float th = position.x * 6.28318530718, t = position.y, h = valAt(aId) * uTall;
+      float rs = min(.011 + .036 * h / uTall, .34 * h), foot = max(min(aR, 2.2 * rs), 1.6 * rs);
+      vPos = P(t, th, h, rs, foot); vVein = VEIN;
+      vec3 a = P(t, th + .03, h, rs, foot) - P(t, th - .03, h, rs, foot);
+      vec3 b = P(min(t + .007, 1.), th, h, rs, foot) - P(max(t - .007, 0.), th, h, rs, foot);
+      vUp = dirAt(aUv);
+      vec3 n = cross(a, b);
+      vN = t > .985 || dot(n, n) < 1e-16 ? vUp : normalize(n);
+      vUv = groundUv(t, th, foot); vId = aId; vT = t;
+      gl_Position = h < .0015 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(vPos, 1.);
+    }`,
+  fragmentShader: SHADE_GLSL + `
+    uniform sampler2D tMap, tFlag;
+    varying vec2 vUv; varying vec3 vPos, vN, vUp; varying float vId, vT, vVein;
+    void main(){
+      vec3 col = (uSel > .5 && abs(vId - uSel) < .5 ? texture2D(tFlag, vUv) : texture2D(tMap, vUv)).rgb, V = normalize(cameraPosition - vPos), N = normalize(vN);
+      vec2 w = vec2(atan(vN.x, vN.z) * 12., vT * 70.), fw = fwidth(w);      // woven cloth
+      vec2 k = abs(fract(w) - .5);
+      col *= 1. - .12 * (1. - smoothstep(.25, .7, max(fw.x, fw.y))) * max(smoothstep(.3, .5, k.x), smoothstep(.3, .5, k.y));
+      col *= 1. - .45 * exp(-pow((vT - .62) / .035, 2.));                    // deep shadow under the rim
+      col = mix(col, vec3(.32, .04, .2), clamp(vVein, 0., 1.) * .55);       // dark, swollen veins
+      col = mix(col, col * vec3(1.2, .78, .86) + vec3(.06, 0., .02), smoothstep(.66, .74, vT));   // flushed head
+      col = shade(col, N, vUp, V, (vUv.x - .5) * 360., vId, 1.5, 1. - smoothstep(0., .2, vT), .95);
+      col += vec3(1., .5, .6) * .25 * pow(max(dot(N, normalize(uLight + V)), 0.), 90.);   // wet shine
+      gl_FragColor = vec4(col, 1.);
+    }`
+}));
+shapes.frustumCulled = false; shapes.visible = false; scene.add(shapes);
+
+// soft halo behind the globe
+const halo = new THREE.Mesh(new THREE.SphereGeometry(1.16, 64, 48), new THREE.ShaderMaterial({
+  side: THREE.BackSide, transparent: true, depthWrite: false,
+  vertexShader: "varying vec3 n, v; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); v = normalize(-p.xyz); gl_Position = projectionMatrix * p; }",
+  fragmentShader: "varying vec3 n, v; void main(){ gl_FragColor = vec4(1., .16, .30, pow(max(-dot(n, v), 0.), 2.2) * .34); }"
+}));
+halo.renderOrder = -1; scene.add(halo);
+
+// selected time zone outline, lying on the cloth
+const zoneLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+  uniforms: { ...uniforms, uCol: { value: new THREE.Color(1, .62, .68) } },
+  vertexShader: HEIGHT_GLSL + "void main(){ gl_Position = projectionMatrix * viewMatrix * vec4(dirAt(uv) * (1.004 + hAt(uv)), 1.); }",
+  fragmentShader: "uniform vec3 uCol; void main(){ gl_FragColor = vec4(uCol, 1.); }"
+}));
+zoneLines.frustumCulled = false; zoneLines.visible = false; scene.add(zoneLines);
+
+// ---------- Painting the map and shaping the bulges ----------
+const nextFrame = () => new Promise(r => setTimeout(r, 0));
+const loadImg = src => new Promise(res => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+const polysOf = f => f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+
+function paintMap(world, feats, zs, flags) {
+  const cv = document.createElement("canvas"); cv.width = TEX_W; cv.height = TEX_H;
+  const c = cv.getContext("2d");
+  const flat = lon => d3.geoEquirectangular().scale(TEX_W / (2 * Math.PI)).translate([TEX_W / 2, TEX_H / 2]).rotate([-lon, 0]).precision(.1);
+  const path = d3.geoPath(flat(0), c);
+  c.fillStyle = "#571029"; c.fillRect(0, 0, TEX_W, TEX_H);
+  c.beginPath(); path({ type: "FeatureCollection", features: feats }); c.fillStyle = "#4a2130"; c.fill();
+  // each country's flag, fitted to each of its landmasses and cut to its border
+  for (const c0 of DATA) {
+    const f = feats.find(x => x.id === (ATLAS_ID[c0.code] || c0.atlas)), im = flags[c0.code];
+    if (!f) continue;
+    for (const coordinates of polysOf(f)) {
+      const poly = { type: "Polygon", coordinates };
+      c.save(); c.beginPath(); path(poly); c.clip();
+      if (!im) { c.fillStyle = "#6b7c99"; c.fillRect(0, 0, TEX_W, TEX_H); c.restore(); continue; }
+      // measure around the landmass's own centre, so shapes crossing 180° stay in one piece
+      const cen = d3.geoCentroid(poly), [[x0, y0], [x1, y1]] = d3.geoPath(flat(cen[0])).bounds(poly);
+      const shift = cen[0] / 360 * TEX_W, bw = Math.max(1, x1 - x0), bh = Math.max(1, y1 - y0);
+      // fill the shape; stretch a flag at most 2.2x, then crop instead
+      const natural = im.width / im.height / Math.max(.25, Math.cos(cen[1] * rad));
+      const aspect = clamp(bw / bh, natural / 2.2, natural * 2.2);
+      let w = bw, h = bw / aspect;
+      if (h < bh) { h = bh; w = bh * aspect; }
+      const x = x0 + (bw - w) / 2 + shift, y = y0 + (bh - h) / 2;
+      for (const dx of [-TEX_W, 0, TEX_W]) if (x + dx < TEX_W && x + dx + w > 0) c.drawImage(im, x + dx, y, w, h);
+      c.restore();
+    }
+  }
+  // the same map with every flag covered: countries with data are plain satin until clicked
+  const hv = document.createElement("canvas"); hv.width = TEX_W; hv.height = TEX_H;
+  const hc = hv.getContext("2d"), hp = d3.geoPath(flat(0), hc);
+  hc.drawImage(cv, 0, 0);
+  hc.beginPath(); hp({ type: "FeatureCollection", features: DATA.map(c0 => feats.find(x => x.id === (ATLAS_ID[c0.code] || c0.atlas))).filter(Boolean) });
+  hc.fillStyle = "#8c2a48"; hc.fill();
+  const mesh = topojson.mesh(world, world.objects.countries);
+  for (const [x, p] of [[c, path], [hc, hp]]) { x.lineJoin = "round"; x.beginPath(); p(mesh); x.strokeStyle = "rgba(6,14,26,.75)"; x.lineWidth = 2.2; x.stroke(); }
+  const tex = canvas => { const t = new THREE.CanvasTexture(canvas); t.wrapS = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
+  const t = tex(hv);
+  uniforms.tMap.value = t; uniforms.tFlag.value = tex(cv);
+  const gv = document.createElement("canvas"); gv.width = TEX_W; gv.height = TEX_H;
+  const g = gv.getContext("2d"), gp = d3.geoPath(flat(0), g), lines = topojson.mesh(world, world.objects.countries);
+  g.fillStyle = "#000"; g.fillRect(0, 0, TEX_W, TEX_H);
+  g.beginPath(); gp({ type: "FeatureCollection", features: feats }); g.fillStyle = "#00f"; g.fill();     // blue channel: land
+  g.lineJoin = g.lineCap = "round"; g.globalCompositeOperation = "lighter";
+  for (const [w, a] of [[16, .05], [9, .08], [5, .14], [1.8, .7]]) {
+    g.beginPath(); gp(lines); g.lineWidth = w; g.strokeStyle = `rgba(255,255,255,${a})`; g.stroke();
+  }
+  const gt = new THREE.CanvasTexture(gv);
+  gt.wrapS = THREE.RepeatWrapping; gt.anisotropy = t.anisotropy; gt.minFilter = THREE.LinearMipmapLinearFilter;
+  uniforms.tGlow.value = gt;
+}
+
+// The ocean's folds: noise bent by noise, baked once so it costs nothing to draw
+function weaveOcean() {
+  const FW = 1024, FH = 512, hash = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const table = new Float32Array(32768); for (let i = 0; i < 32768; i++) table[i] = hash(i & 31, (i >> 5) & 31, i >> 10);
+  const at = (x, y, z) => table[(x & 31) | ((y & 31) << 5) | ((z & 31) << 10)];
+  const noise = (x, y, z) => {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), f = t => t * t * t * (t * (t * 6 - 15) + 10), u = f(x - xi), v = f(y - yi), w = f(z - zi), L = (a, b, t) => a + (b - a) * t;
+    return L(L(L(at(xi, yi, zi), at(xi + 1, yi, zi), u), L(at(xi, yi + 1, zi), at(xi + 1, yi + 1, zi), u), v),
+             L(L(at(xi, yi, zi + 1), at(xi + 1, yi, zi + 1), u), L(at(xi, yi + 1, zi + 1), at(xi + 1, yi + 1, zi + 1), u), v), w);
+  };
+  const fbm = (x, y, z) => .6 * noise(x, y, z) + .3 * noise(x * 2.1 + 9, y * 2.1 + 4, z * 2.1 + 7);
+  const h = new Uint16Array(FW * FH);
+  for (let j = 0; j < FH; j++) for (let i = 0; i < FW; i++) {
+    const la = ((j + .5) / FH - .5) * Math.PI, lo = ((i + .5) / FW - .5) * 2 * Math.PI;
+    const x = Math.cos(la) * Math.sin(lo) * 1.7 + 8, y = Math.sin(la) * 1.7 + 8, z = Math.cos(la) * Math.cos(lo) * 1.7 + 8;
+    const a = fbm(x, y, z), b = fbm(x + 5.2, y + 1.3, z + 2.8);
+    const c = fbm(x * 1.2 + 2.4 * a, y * 1.2 + 2.4 * b, z * 1.2 + 1.6 * a);
+    h[j * FW + i] = THREE.DataUtils.toHalfFloat(.5 + .5 * Math.sin(c * 17 + a * 4) * (.5 + b));
+  }
+  const t = new THREE.DataTexture(h, FW, FH, THREE.RedFormat, THREE.HalfFloatType);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
+  uniforms.tFold.value = t;
+}
+
+async function shapeBulges(feats) {
+  // which country each grid cell is in
+  const cv = document.createElement("canvas"); cv.width = GW; cv.height = GH;
+  const c = cv.getContext("2d", { willReadFrequently: true });
+  const path = d3.geoPath(d3.geoEquirectangular().scale(GW / (2 * Math.PI)).translate([GW / 2, GH / 2]).precision(.1), c);
+  for (const c0 of DATA) {
+    const f = feats.find(x => x.id === (ATLAS_ID[c0.code] || c0.atlas));
+    if (!f) continue;
+    c.clearRect(0, 0, GW, GH); c.beginPath(); path(f); c.fill();
+    const [[bx0, by0], [bx1, by1]] = path.bounds(f);
+    const x = Math.max(0, Math.floor(bx0)), y = Math.max(0, Math.floor(by0));
+    const w = Math.min(GW, Math.ceil(bx1) + 1) - x, h = Math.min(GH, Math.ceil(by1) + 1) - y;
+    const px = c.getImageData(x, y, w, h).data, idx = byCode[c0.code].idx;
+    let any = false;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (px[(j * w + i) * 4 + 3] > 110) { idGrid[(y + j) * GW + x + i] = idx; any = true; }
+    if (!any) { const [lo, la] = d3.geoCentroid(f); idGrid[gridAt(lo, la)] = idx; }
+  }
+  // cloth pinned at the border and pushed evenly from below (membrane equation, solved per country)
+  const cells = [];
+  for (let k = 0; k < idGrid.length; k++) if (idGrid[k]) cells.push(k);
+  const N = cells.length, L = new Int32Array(N), R = new Int32Array(N), U = new Int32Array(N), D = new Int32Array(N), wh = new Float32Array(N);
+  const slot = new Int32Array(GW * GH);
+  const same = (k, m) => idGrid[m] === idGrid[k] ? m : -1;
+  for (let n = 0; n < N; n++) {
+    const k = cells[n], y = (k / GW) | 0, x = k - y * GW;
+    slot[k] = n;
+    L[n] = same(k, y * GW + (x + GW - 1) % GW); R[n] = same(k, y * GW + (x + 1) % GW);
+    U[n] = y > 0 ? same(k, k - GW) : -1; D[n] = y < GH - 1 ? same(k, k + GW) : -1;
+    const cs = Math.max(.12, Math.cos((90 - (y + .5) / GH * 180) * rad)); wh[n] = 1 / (cs * cs);
+  }
+  const phi = profGrid;
+  for (let it = 0; it < 280; it++) {
+    for (let n = 0; n < N; n++) {
+      const k = cells[n], w = wh[n];
+      const s = w * ((L[n] < 0 ? 0 : phi[L[n]]) + (R[n] < 0 ? 0 : phi[R[n]])) + (U[n] < 0 ? 0 : phi[U[n]]) + (D[n] < 0 ? 0 : phi[D[n]]) + 1;
+      phi[k] += 1.92 * (s / (2 * w + 2) - phi[k]);
+    }
+    if (it % 40 === 39) await nextFrame();
+  }
+  // Scale so every country's main landmass peaks at exactly 1: its height is its stat, whatever its size
+  const comp = new Int32Array(GW * GH), compMax = [0], maxOf = new Float32Array(256), topCell = {}, stack = [];
+  for (const k0 of cells) {
+    if (phi[k0] > maxOf[idGrid[k0]]) { maxOf[idGrid[k0]] = phi[k0]; topCell[idGrid[k0]] = k0; }
+    if (comp[k0]) continue;
+    const id = compMax.length; compMax.push(0); comp[k0] = id; stack.push(k0);
+    while (stack.length) {
+      const k = stack.pop(), n = slot[k];
+      compMax[id] = Math.max(compMax[id], phi[k]);
+      for (const m of [L[n], R[n], U[n], D[n]]) if (m >= 0 && !comp[m]) { comp[m] = id; stack.push(m); }
+    }
+  }
+  for (const k of cells) phi[k] = Math.pow(clamp(phi[k] / Math.max(compMax[comp[k]], .7 * maxOf[idGrid[k]]), 0, 1), .72);
+  for (const c0 of DATA) {
+    const k = topCell[byCode[c0.code].idx];
+    if (k == null) continue;
+    const y = (k / GW) | 0, x = k - y * GW;
+    const lat = 90 - (y + .5) / GH * 180, cs = Math.cos(lat * rad), id = idGrid[k];
+    let R = .16;                                  // distance to the nearest cell outside the country, in radians
+    const step = Math.PI / GH, n = Math.ceil(R / step), m = Math.ceil(R / step / Math.max(.15, cs));
+    for (let dy = -n; dy <= n; dy++) for (let dx = -m; dx <= m; dx++) {
+      const yy = y + dy; if (yy < 0 || yy >= GH) continue;
+      if (idGrid[yy * GW + (x + dx + GW) % GW] !== id) R = Math.min(R, Math.hypot(dy, dx * cs) * step);
+    }
+    const a = anchor[c0.code] = { lon: (x + .5) / GW * 360 - 180, lat, R };
+    const g = shapeGeo.instanceCount++;
+    shapeUv[g * 2] = (a.lon + 180) / 360; shapeUv[g * 2 + 1] = (lat + 90) / 180; shapeR[g] = R; shapeId[g] = id;
+  }
+  // upload (grid row 0 is north; textures start at the south)
+  const half = new Uint16Array(GW * GH), ids = new Uint8Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const s = j * GW + i, d = (GH - 1 - j) * GW + i;
+    half[d] = THREE.DataUtils.toHalfFloat(phi[s]); ids[d] = idGrid[s];
+  }
+  const tp = new THREE.DataTexture(half, GW, GH, THREE.RedFormat, THREE.HalfFloatType);
+  tp.minFilter = tp.magFilter = THREE.LinearFilter; tp.wrapS = THREE.RepeatWrapping; tp.needsUpdate = true;
+  const ti = new THREE.DataTexture(ids, GW, GH, THREE.RedFormat, THREE.UnsignedByteType);
+  ti.minFilter = ti.magFilter = THREE.NearestFilter; ti.wrapS = THREE.RepeatWrapping; ti.unpackAlignment = 1; ti.needsUpdate = true;
+  uniforms.tProf.value = tp; uniforms.tId.value = ti;
+  for (const n of ["aUv", "aR", "aId"]) shapeGeo.attributes[n].needsUpdate = true;
+}
+function gridAt(lon, lat) { return clamp(Math.floor((90 - lat) / 180 * GH), 0, GH - 1) * GW + ((Math.floor((lon + 180) / 360 * GW) % GW) + GW) % GW; }
+const heightAt = (lon, lat) => { const k = gridAt(lon, lat); return profGrid[k] * values[idGrid[k]] * AMP; };
+
+// ---------- Windows behind the globe ----------
+// A dark facade; now and then a window fades on, stays a while and fades off. Slow on purpose: no flashing.
+const winCv = $("windows"), wx = winCv.getContext("2d");
+let wins = [], facade = null;
+function buildWindows() {
+  const dpr = Math.min(1.5, devicePixelRatio || 1);
+  winCv.width = Math.round(W * dpr); winCv.height = Math.round(H * dpr);
+  facade = document.createElement("canvas"); facade.width = winCv.width; facade.height = winCv.height;
+  const c = facade.getContext("2d"); c.scale(dpr, dpr); wx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.fillStyle = "#070204"; c.fillRect(0, 0, W, H);
+  wins = [];
+  const u = W < 640 ? .72 : 1;
+  for (let x = -20; x < W + 20;) {                         // buildings, side by side
+    const ww = (30 + Math.random() * 18) * u, wh = ww * (1.35 + Math.random() * .4), gx = ww * (.55 + Math.random() * .3), gy = wh * (.4 + Math.random() * .2);
+    const cols = 2 + Math.floor(Math.random() * 3), bw = cols * (ww + gx) + gx, shade = 8 + Math.random() * 6;
+    c.fillStyle = `rgb(${shade + 6},${shade * .3},${shade * .5})`; c.fillRect(x, 0, bw, H);
+    const y0 = STRIP_H + gy * (.2 + Math.random() * .7), arch = Math.random() < .35;
+    for (let y = y0; y < H; y += wh + gy) for (let i = 0; i < cols; i++)
+      wins.push({ x: x + gx + i * (ww + gx), y, w: ww, h: wh, arch, hue: 345 + Math.random() * 18, max: .55 + Math.random() * .45, drape: Math.random() });
+    x += bw + 3 + Math.random() * 10;
+  }
+  for (const w of wins) { c.fillStyle = "#1b060c"; winPath(c, w); c.fill(); panes(c, w, "rgba(0,0,0,.45)"); }
+  wx.drawImage(facade, 0, 0, W, H);
+  $("lit").replaceChildren();
+  for (const w of wins) if (Math.random() < .13) light(w, true);
+}
+function winPath(c, w) {
+  c.beginPath();
+  if (w.arch) { const r = w.w / 2; c.moveTo(w.x, w.y + w.h); c.lineTo(w.x, w.y + r); c.arc(w.x + r, w.y + r, r, Math.PI, 0); c.lineTo(w.x + w.w, w.y + w.h); c.closePath(); }
+  else c.roundRect(w.x, w.y, w.w, w.h, 3);
+}
+function panes(c, w, col) {
+  c.strokeStyle = col; c.lineWidth = 2; c.beginPath();
+  c.moveTo(w.x + w.w / 2, w.y); c.lineTo(w.x + w.w / 2, w.y + w.h); c.moveTo(w.x, w.y + w.h * .48); c.lineTo(w.x + w.w, w.y + w.h * .48); c.stroke();
+}
+function litSprite(w) {
+  const m = w.h * 1.1, dpr = winCv.width / W, cv = document.createElement("canvas");
+  cv.width = Math.ceil((w.w + 2 * m) * dpr); cv.height = Math.ceil((w.h + 2 * m) * dpr);
+  const c = cv.getContext("2d"), q = { ...w, x: m, y: m }, cx = m + w.w / 2, cy = m + w.h / 2;
+  c.scale(dpr, dpr);
+  let g = c.createRadialGradient(cx, cy, w.w * .2, cx, cy, m + w.w / 2);           // glow spilling onto the wall
+  g.addColorStop(0, `hsla(${w.hue},90%,38%,.4)`); g.addColorStop(1, `hsla(${w.hue},90%,30%,0)`);
+  c.fillStyle = g; c.fillRect(0, 0, cv.width, cv.height);
+  g = c.createLinearGradient(0, m, 0, m + w.h);                                     // the window itself
+  g.addColorStop(0, `hsl(${w.hue},78%,24%)`); g.addColorStop(.65, `hsl(${w.hue},82%,36%)`); g.addColorStop(1, `hsl(${w.hue + 6},85%,46%)`);
+  winPath(c, q); c.fillStyle = g; c.fill(); c.clip();
+  if (w.drape < .55) {                                                               // curtains
+    c.fillStyle = "rgba(40,2,10,.5)";
+    const d = w.w * (.16 + w.drape * .3);
+    for (const [a, b] of [[m, 1], [m + w.w, -1]]) { c.beginPath(); c.moveTo(a, m); c.lineTo(a + b * d, m); c.quadraticCurveTo(a + b * d * .9, m + w.h * .6, a + b * d * .3, m + w.h); c.lineTo(a, m + w.h); c.fill(); }
+  }
+  panes(c, q, "rgba(25,2,6,.75)");
+  return { cv, m };
+}
+function light(w, on) {
+  if (on && !w.el) {
+    const { cv, m } = litSprite(w);
+    cv.style.cssText = `left:${w.x - m}px;top:${w.y - m}px;width:${w.w + 2 * m}px;height:${w.h + 2 * m}px`;
+    $("lit").appendChild(cv); w.el = cv;
+    void cv.offsetWidth;                                    // so the fade-in runs
+  }
+  if (w.el) w.el.style.opacity = on ? w.max : 0;
+  w.on = on;
+  if (!on && w.el) { const el = w.el; w.el = null; setTimeout(() => el.remove(), 3000); }
+}
+// now and then: some windows go dark, others light up
+if (!reduced) setInterval(() => {
+  if (document.hidden || !wins.length) return;
+  const on = wins.filter(w => w.on), off = wins.filter(w => !w.on && !w.el), goal = wins.length * .13, any = a => a[Math.floor(Math.random() * a.length)];
+  if (on.length && Math.random() < on.length / goal * .6) light(any(on), false);
+  if (off.length && Math.random() < .6 * goal / Math.max(1, on.length)) light(any(off), true);
+}, 900);
+
+// ---------- Layout ----------
+let W = 0, H = 0, homeDist = 6, zoomed = false;
+const STRIP_H = 40;
+const strip = d3.select("#strip");
+const cellsSel = strip.selectAll("g").data(d3.range(-12, 13).map(o => ({ o }))).join("g").attr("class", "cell");
+cellsSel.append("rect").attr("class", "bg").attr("y", 0).attr("height", STRIP_H);
+cellsSel.append("text").attr("class", "off").attr("y", 15).text(d => fmtShort(d.o));
+cellsSel.append("text").attr("class", "time").attr("y", 31);
+function layout() {
+  if (!innerWidth || !innerHeight) return;
+  const resized = W !== innerWidth || H !== innerHeight;
+  W = innerWidth; H = innerHeight;
+  if (resized) buildWindows();
+  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1)); renderer.setSize(W, H, false);
+  // centre the globe in the free space between the time strip and the controls
+  const top = STRIP_H + 8, bottom = H - footerEl.offsetHeight - 20, avail = Math.max(160, bottom - top);
+  camera.aspect = W / H;
+  camera.setViewOffset(W, H, 0, H / 2 - (top + bottom) / 2, W, H);
+  const span = 2.2 / (2 * Math.tan(15 * rad));
+  homeDist = Math.max(span * H / avail, span * H / W);
+  controls.minDistance = 1.55; controls.maxDistance = homeDist * 1.5;
+  camera.position.setLength(zoomed ? clamp(camera.position.length(), 1.55, controls.maxDistance) : homeDist);
+  const cw = W / 24, x0 = o => Math.max(0, (o + 11.5) * cw), x1 = o => Math.min(W, (o + 12.5) * cw);
+  strip.attr("viewBox", `0 0 ${W} ${STRIP_H}`).attr("width", W).attr("height", STRIP_H);
+  cellsSel.select(".bg").attr("x", d => x0(d.o)).attr("width", d => x1(d.o) - x0(d.o));
+  cellsSel.selectAll("text").attr("x", d => (x0(d.o) + x1(d.o)) / 2);
+  dirty = true; updatePanel();
+}
+
+// ---------- Time-dependent rendering ----------
+const stripColor = d3.interpolateRgb("#b8455f", "#14060c");
+let lastKey = -1, labelScores = [];
+function render() {
+  const utc = +slider.value, date = currentDate();
+  sunLon = subsolarLon(date); uniforms.uSun.value = sunLon; dirty = true;
+  const noon = Math.round(sunLon / 15);
+  cellsSel.classed("noon", d => d.o === noon);
+  cellsSel.select(".bg").attr("fill", d => stripColor(smooth((6 - barElevation(d.o * 15)) / 24)));
+  cellsSel.select(".time").text(d => fmtMin(utc + d.o * 60));
+  $("readout").innerHTML = `${fmtMin(utc)}<small>UTC</small>`;
+  if (trends) glide(utc);
+  const key = hourNow();
+  if (trends && key !== lastKey) { lastKey = key; renderHour(); }
+  updatePanel(); updateTooltip();
+}
+// heights glide from each hour's value to the next; unranked countries stay flat
+function glide(utc) {
+  const h = Math.floor(utc / 60) % 24, f = utc / 60 % 1;
+  DATA.forEach((c, i) => { targets[i + 1] = c.small ? 0 : Math.min(1, (c.hourly[h] * (1 - f) + c.hourly[(h + 1) % 24] * f) / maxScore); });
+}
+const labelEls = {};
+for (const c of DATA) labelEls[c.code] = document.createElement("div");   // labels are not shown on the globe in this version
+function renderHour() {
+  const h = hourNow(), ranking = rankAt(h, DATA), everyone = rankAt(h, DATA, true);
+  labelScores = ranking;
+  everyone.forEach((r, i) => { labelEls[r.code].textContent = `${r.code} ${pctTxt(r.score)}${r.c.est ? "*" : ""}`; labelEls[r.code].classList.toggle("top", i === 0); });
+}
+
+// Labels: code and value on the tallest visible bulges, never overlapping
+function placeLabels() {
+  const camDir = camera.position.clone().normalize(), dist = camera.position.length();
+  const max = dist < homeDist * .6 ? 16 : 6, placed = [], shown = new Set(), v = new THREE.Vector3();
+  for (const r of labelScores) {
+    if (placed.length >= max) break;
+    const a = anchor[r.code];
+    if (!a) continue;
+    const dir = dirOf(a.lon, a.lat);
+    if (dir.dot(camDir) < 1 / dist + .12) continue;
+    v.copy(dir).multiplyScalar(1 + values[byCode[r.code].idx] * TALL + .02).project(camera);
+    const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H - 12;
+    if (x < 20 || x > W - 20 || y < STRIP_H + 8 || y > H - footerEl.offsetHeight - 24) continue;
+    if (placed.some(p => Math.abs(p[0] - x) < 80 && Math.abs(p[1] - y) < 26)) continue;
+    placed.push([x, y]); shown.add(r.code);
+    labelEls[r.code].style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  }
+  for (const c of DATA) labelEls[c.code].style.visibility = shown.has(c.code) ? "visible" : "hidden";
+}
+
+// ---------- Frame loop ----------
+const EASE_MS = 130;
+let lastT = 0, playing = false, acc = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const real = now - lastT, dt = clamp(real, 0, 100); lastT = now;
+  if (playing) playTick(clamp(real, 0, 1000));
+
+  const f = 1 - Math.exp(-clamp(real, 0, 1000) / EASE_MS);      // always between old and new value: cannot overshoot
+  let moving = false;
+  for (let i = 1; i <= DATA.length; i++) {
+    const d = targets[i] - values[i];
+    if (d === 0) continue;
+    moving = true;
+    values[i] = Math.abs(d) < .0005 ? targets[i] : values[i] + d * f;
+  }
+  if (moving) { tVal.needsUpdate = true; dirty = true; }
+  if (fly) {
+    fly.t = Math.min(1, fly.t + (reduced ? 1 : clamp(real, 0, 350) / 700));
+    const e = smooth(fly.t);
+    camera.position.copy(fly.from).lerp(fly.to, e).normalize().multiplyScalar(fly.d0 + (fly.d1 - fly.d0) * e);
+    if (fly.t >= 1) fly = null;
+    dirty = true;
+  }
+  controls.rotateSpeed = clamp((camera.position.length() - 1) / (homeDist - 1), .12, 1) * .8;
+  controls.update();
+  if (!dirty || !globe.visible) return;
+  dirty = false;
+  camera.updateMatrixWorld();
+  const m = camera.matrixWorld.elements, L = uniforms.uLight.value;   // key light from the viewer's upper left
+  L.set(-.55 * m[0] + .65 * m[4] + .8 * m[8], -.55 * m[1] + .65 * m[5] + .8 * m[9], -.55 * m[2] + .65 * m[6] + .8 * m[10]).normalize();
+  renderer.render(scene, camera);
+}
+function flyTo(lon, lat, dist) {
+  const to = dirOf(lon, clamp(lat, -75, 75)), from = camera.position.clone().normalize();
+  if (from.dot(to) < -.98) from.applyAxisAngle(new THREE.Vector3(0, 1, 0), .25);
+  fly = { from, to, t: 0, d0: camera.position.length(), d1: dist || camera.position.length() };
+}
+function zoomBy(k) {
+  zoomed = true;
+  const dir = camera.position.clone().normalize(), d0 = camera.position.length();
+  fly = { from: dir, to: dir.clone(), t: 0, d0, d1: clamp((fly ? fly.d1 : d0) * k, controls.minDistance, controls.maxDistance) };
+}
+// home view: the current worldwide leader, turned to the side so its height shows
+function homeView() { const a = labelScores[0] && anchor[labelScores[0].code]; return a ? [a.lon - 42, clamp(a.lat - 12, -20, 14)] : [40, 10]; }
+
+canvas.addEventListener("wheel", () => { zoomed = true; }, { passive: true });
+canvas.addEventListener("touchmove", e => { if (e.touches.length > 1) zoomed = true; }, { passive: true });
+canvas.addEventListener("keydown", e => {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (step) {
+    e.preventDefault();
+    const s = new THREE.Spherical().setFromVector3(camera.position);
+    s.theta += step[0] * .12; s.phi = clamp(s.phi - step[1] * .12, .1, Math.PI - .1);
+    camera.position.setFromSpherical(s); fly = null; dirty = true;
+  } else if (e.key === "+" || e.key === "=") zoomBy(.8);
+  else if (e.key === "-") zoomBy(1.25);
+  else if (e.key === "Home") { zoomed = false; flyTo(...homeView(), homeDist); }
+});
+
+// ---------- Picking ----------
+const ray = new THREE.Raycaster();
+function pickShape(o, d, tMax) {
+  let best = null, bestT = tMax;
+  const p1 = new THREE.Vector3(), v = new THREE.Vector3(), w0 = new THREE.Vector3(), q = new THREE.Vector3(), r = new THREE.Vector3();
+  for (const c of DATA) {
+    const a = anchor[c.code], h = a ? values[byCode[c.code].idx] * TALL : 0;
+    if (h < .0015) continue;
+    p1.copy(dirOf(a.lon, a.lat)); v.copy(p1).multiplyScalar(h);
+    // closest approach between the pointer's ray and the shape's axis
+    w0.copy(o).sub(p1);
+    const b = d.dot(v), c2 = v.dot(v), dd = d.dot(w0), e = v.dot(w0), den = c2 - b * b;
+    let sAxis = den < 1e-9 ? 0 : clamp((e - b * dd) / den, 0, 1);
+    q.copy(p1).addScaledVector(v, sAxis);
+    const t = d.dot(r.copy(q).sub(o));
+    const dist = r.copy(o).addScaledVector(d, t).distanceTo(q);
+    if (t > 0 && t < bestT && dist < shaftR(h) * 1.25) { bestT = t; best = { lon: a.lon, lat: a.lat }; }
+  }
+  return best;
+}
+function pick(x, y) {
+  const ground = pickGround(x, y);                // also aims the ray
+  return pickShape(ray.ray.origin, ray.ray.direction, ground ? ground.t + .01 : 99) || ground;
+}
+function pickGround(x, y) {
+  ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), camera);
+  const o = ray.ray.origin, d = ray.ray.direction, b = o.dot(d), R = 1 + AMP + .01, disc = b * b - o.lengthSq() + R * R;
+  if (disc < 0) return null;
+  const t0 = Math.max(0, -b - Math.sqrt(disc)), t1 = -b + Math.sqrt(disc), p = new THREE.Vector3();
+  for (let t = t0; t < t1; t += .005) {       // walk the ray until it meets the cloth
+    p.copy(o).addScaledVector(d, t);
+    const r = p.length();
+    if (r > R) continue;
+    const lat = Math.asin(p.y / r) / rad, lon = Math.atan2(p.x, p.z) / rad;
+    if (r <= 1 + heightAt(lon, lat)) return { lon, lat, t };
+  }
+  return null;
+}
+let features = [], zones = [];
+const inBounds = (b, lon, lat) => lat >= b[0][1] && lat <= b[1][1] && (b[0][0] <= b[1][0] ? lon >= b[0][0] && lon <= b[1][0] : lon >= b[0][0] || lon <= b[1][0]);
+const findAt = (list, lon, lat) => list.find(f => inBounds(f.bounds, lon, lat) && d3.geoContains(f, [lon, lat]));
+function describe(hit) {
+  const idx = idGrid[gridAt(hit.lon, hit.lat)], c = idx ? DATA[idx - 1] : null;
+  const z = findAt(zones, hit.lon, hit.lat);
+  let o = z ? z.properties.zone : Math.round(hit.lon / 15);
+  // the zone map is older than the country data: snap to the country's current offsets
+  if (c && !c.offsets.includes(o)) o = c.offsets.reduce((a, b) => Math.abs(b - o) < Math.abs(a - o) ? b : a);
+  const f = c ? null : findAt(features, hit.lon, hit.lat);
+  return { c, idx, o, name: c ? c.name : f ? f.properties.name : "Ocean" };
+}
+let pointer = null, queued = false, down = null;
+canvas.addEventListener("pointermove", e => {
+  pointer = e.pointerType === "touch" || e.buttons ? null : { x: e.clientX, y: e.clientY };
+  if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; updateTooltip(); }); }
+});
+canvas.addEventListener("pointerleave", () => { pointer = null; updateTooltip(); });
+canvas.addEventListener("pointerdown", e => { down = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("pointerup", e => {
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || !globe.visible) return;
+  const hit = pick(e.clientX, e.clientY);
+  if (!hit) return;
+  const d = describe(hit);
+  selectZone(d.c ? { country: d.c.code, o: d.o } : { o: d.o, exact: true }, canvas);
+});
+function setHover(i) { if (uniforms.uHover.value !== i) { uniforms.uHover.value = i; dirty = true; } }
+function updateTooltip() {
+  const hit = pointer && globe.visible ? pick(pointer.x, pointer.y) : null;
+  canvas.style.cursor = hit ? "pointer" : "grab";
+  if (!hit) { tooltip.style.opacity = 0; setHover(0); return; }
+  const d = describe(hit);
+  setHover(d.idx);
+  let val = "";
+  const known = d.c && uniforms.uSel.value === d.idx;
+  if (d.c && !known) { tooltip.innerHTML = "<b>Click to reveal</b>"; place(); return; }
+  if (d.c) {
+    const rk = rankAt(hourNow(), DATA), i = rk.findIndex(r => r.code === d.c.code), own = rankAt(hourNow(), [d.c], true)[0];
+    if (own) val = `<br><b>${pctTxt(own.score)}</b> <span class="muted">· ${i >= 0 ? `#${i + 1} of ${rk.length}` : "not ranked, few people online"}${d.c.est ? ", estimated" : ""}</span>`;
+
+  } else if (d.name !== "Ocean") val = '<br><span class="muted">No search data</span>';
+  tooltip.innerHTML = `${d.c ? `<img src="${flagUrl(d.c.code, 40)}" alt=""> ` : ""}<b>${d.name}</b>${val}<br>` +
+    `${fmtMin(+slider.value + d.o * 60)} <span class="muted">${fmtZone(d.o)} · ${phaseOf(hit.lon)}</span>`;
+  place();
+}
+function place() {
+  tooltip.style.opacity = 1;
+  let x = pointer.x + 14, y = pointer.y + 14;
+  if (x + tooltip.offsetWidth > W - 8) x = pointer.x - tooltip.offsetWidth - 14;
+  if (y + tooltip.offsetHeight > H - 8) y = pointer.y - tooltip.offsetHeight - 14;
+  tooltip.style.left = x + "px"; tooltip.style.top = y + "px";
+}
+
+// ---------- Side panel (exists only while open) ----------
+// sel: { country, o } for one country's day, { o, exact } for a time zone, or { all: true } for the full ranking
+let sel = null, panel = null, opener = null, back = null;
+const inSel = o => sel.exact ? o === sel.o : columnOf(o) === sel.o;
+function drawSelection() {
+  uniforms.uSel.value = sel && sel.country ? byCode[sel.country].idx : 0;
+  cellsSel.classed("sel", d => !!sel && !sel.all && d.o === columnOf(sel.o));
+  zoneLines.visible = false;
+  if (sel && !sel.all && !sel.country) {
+    const uv = [];
+    for (const f of zones) if (inSel(f.properties.zone))
+      for (const poly of polysOf(f)) for (const ring of poly) for (let i = 1; i < ring.length; i++) {
+        const a = ring[i - 1], b = ring[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
+        for (let s = 0; s < n; s++) for (const t of [s / n, (s + 1) / n])
+          uv.push((a[0] + (b[0] - a[0]) * t + 180) / 360, (a[1] + (b[1] - a[1]) * t + 90) / 180);
+      }
+    if (uv.length) {
+      zoneLines.geometry.dispose();
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(uv.length / 2 * 3), 3));
+      zoneLines.geometry = g; zoneLines.visible = true;
+    }
+  }
+  dirty = true;
+}
+function selectZone(next, from, keepBack) {
+  if (!keepBack) back = null;
+  if (sel && JSON.stringify(sel) === JSON.stringify(next)) return closePanel();
+  sel = next;
+  if (!panel) {
+    opener = from || null;
+    panel = document.createElement("aside");
+    panel.tabIndex = -1; panel.className = "zone-panel right";
+    panel.innerHTML = '<div class="zp-head"><div><div class="zp-zone"></div><div class="zp-time"></div><div class="zp-sub"></div></div>' +
+      '<button class="zp-back" aria-label="Back to the list" hidden>‹</button><button class="zp-close" aria-label="Close panel">×</button></div><div class="zp-body"></div>';
+    panel.querySelector(".zp-close").addEventListener("click", closePanel);
+    panel.querySelector(".zp-back").addEventListener("click", () => { const b = back; back = null; selectZone(b, null, true); });
+    panel.addEventListener("click", e => {
+      const bar = e.target.closest("[data-utc]");
+      if (bar) { setPlaying(false); slider.value = (+bar.dataset.utc) * 60; render(); return; }       // click an hour to jump there
+      const b = e.target.closest("[data-code]");
+      if (!b) return;
+      const a = anchor[b.dataset.code];
+      if (a) flyTo(a.lon, a.lat);
+      const c = byCode[b.dataset.code].c, want = sel.all ? c.offsets[Math.floor(c.offsets.length / 2)] : c.offsets.find(inSel);
+      back = sel;
+      selectZone({ country: c.code, o: want }, null, true);
+    });
+    document.body.appendChild(panel);
+  }
+  panel.setAttribute("aria-label", sel.all ? "Ranking of all countries" : sel.country ? "24-hour timeline for " + nameOf(sel.country) : "Data for " + fmtZone(sel.o));
+  panel.querySelector(".zp-body").scrollTop = 0;
+  drawSelection(); updatePanel();
+  panel.focus({ preventScroll: true });
+}
+function closePanel() {
+  if (!panel) return;
+  panel.remove(); panel = null; sel = null;
+  drawSelection();
+  updateTooltip();                                        // so the hover box hides the country again
+  if (opener) opener.focus({ preventScroll: true });
+  opener = null;
+}
+// One country's whole day: a bar per hour in its local time, the current hour and the peak marked
+function countryDay(c, o, h) {
+  const PW = 288, PH = 150, top = 30, base = PH - 22, bw = PW / 24;
+  const hrs = d3.range(24).map(u => ({ u, start: (((u + o) * 60) % 1440 + 1440) % 1440, v: c.hourly[u] })).sort((a, b) => a.start - b.start);
+  const peak = hrs.reduce((a, b) => b.v > a.v ? b : a), low = hrs.reduce((a, b) => b.v < a.v ? b : a), now = hrs.find(d => d.u === h);
+  const y = v => base - (peak.v ? v / peak.v : 0) * (base - top);
+  const span = d => `${fmtMin(d.start)}–${fmtMin(d.start + 60)}`;
+  const bars = hrs.map((d, i) => {
+    const x = i * bw + 1, w = bw - 2, yy = Math.min(base - 2, y(d.v)), r = Math.min(4, w / 2, base - yy);
+    const cls = (d === now ? " now" : "") + (d === peak ? " peak" : "");
+    return `<g class="hb${cls}" data-utc="${d.u}"><rect class="hit" x="${i * bw}" y="0" width="${bw}" height="${PH}"/>` +
+      `<path d="M${x},${base}V${yy + r}Q${x},${yy} ${x + r},${yy}H${x + w - r}Q${x + w},${yy} ${x + w},${yy + r}V${base}Z"/><title>${span(d)} · ${pctTxt(d.v)}${d === peak ? " · peak" : ""}${d === now ? " · now" : ""}</title></g>`;
+  }).join("");
+  const mid = d => clamp(hrs.indexOf(d) * bw + bw / 2, 22, PW - 22);
+  // labels on the two bars that matter; merged when they are the same hour, staggered when they'd touch
+  const same = peak === now, near = !same && Math.abs(mid(peak) - mid(now)) < 58;
+  const label = (d, t, cls, dy) => `<text class="${cls}" x="${mid(d)}" y="${Math.max(10, y(d.v) - 6 - dy)}">${t}</text>`;
+  const labels = same ? label(peak, "Now, peak " + pctTxt(peak.v), "lp", 0)
+    : label(peak, "Peak " + pctTxt(peak.v), "lp", near ? 12 : 0) + label(now, "Now " + pctTxt(now.v), "ln", near && y(now.v) < top + 16 ? -2 : 0);
+  const ticks = [0, 6, 12, 18].map(t => { const i = hrs.findIndex(d => d.start >= t * 60); return i < 0 ? "" : `<text class="tk" x="${i * bw + (i ? bw / 2 : 1)}" y="${PH - 6}" text-anchor="${i ? "middle" : "start"}">${fmtMin(hrs[i].start)}</text>`; }).join("");
+  const rk = rankAt(h, DATA), pos = rk.findIndex(r => r.code === c.code);
+  const row = (k, v) => `<div class="zp-stat"><span>${k}</span><b>${v}</b></div>`;
+  return `<h2>24 hours, local time</h2><svg class="day" viewBox="0 0 ${PW} ${PH}" role="img" aria-label="${nameOf(c.code)} through the day: peak ${pctTxt(peak.v)} at ${span(peak)}, lowest ${pctTxt(low.v)} at ${span(low)}, now ${pctTxt(now.v)}">` +
+    `<line class="ax" x1="0" x2="${PW}" y1="${base + .5}" y2="${base + .5}"/>${bars}${ticks}${labels}</svg>` +
+    row("Now", `${pctTxt(now.v)} · ${span(now)}`) + row("Highest", `${pctTxt(peak.v)} · ${span(peak)}`) + row("Lowest", `${pctTxt(low.v)} · ${span(low)}`) +
+    row("World rank now", pos >= 0 ? `#${pos + 1} of ${rk.length}` : "Not ranked") +
+    `<p class="zp-note">100% is the highest value any ranked country reaches at any hour. Average of 19–26 Nov${c.est ? ", level estimated" : ""}${c.small ? ", few people online" : ""}${c.offsets.length > 1 ? ". The pattern is for the whole country" : ""}. Click an hour to jump to it.</p>`;
+}
+function updatePanel() {
+  if (!panel) return;
+  const utc = +slider.value, h = hourNow(), o = sel.all ? 0 : sel.o;
+  panel.style.maxHeight = Math.max(160, H - 52 - footerEl.offsetHeight - 24) + "px";
+  panel.querySelector(".zp-back").hidden = !back;
+  if (sel.country) {
+    const zn = panel.querySelector(".zp-zone");
+    if (zn.dataset.c !== sel.country) { zn.dataset.c = sel.country; zn.innerHTML = `<img src="${flagUrl(sel.country, 80)}" alt=""> ${nameOf(sel.country)}`; }
+  } else { const zn = panel.querySelector(".zp-zone"); delete zn.dataset.c; zn.textContent = sel.all ? "All countries" : fmtZone(o); }
+  panel.querySelector(".zp-time").textContent = fmtMin(utc + o * 60);
+  panel.querySelector(".zp-sub").textContent = sel.all ? "UTC" : (sel.country ? fmtZone(o) + " · " : "") + phaseOf(o * 15);
+  const key = [JSON.stringify(sel), h].join("|");
+  if (panel.dataset.key === key) return;
+  panel.dataset.key = key;
+  const body = panel.querySelector(".zp-body"), keep = body.scrollTop;
+  if (sel.country) { body.innerHTML = countryDay(byCode[sel.country].c, o, h); return; }
+  const members = sel.all ? DATA : DATA.filter(c => c.offsets.some(inSel));
+  if (!members.length) { body.innerHTML = '<p class="zp-note" style="margin:0">No search data for countries in this time zone.</p>'; return; }
+  const flag = code => `<img src="${flagUrl(code, 80)}" alt="">`;
+  const own = c => sel.all ? "" : c.offsets.filter(inSel).filter(x => x !== o).map(x => `${fmtZone(x)}, ${fmtMin(utc + x * 60)}`).join(" · ");
+  let html = `<h2>Ranking now</h2>` + rankAt(h, members, true).map((r, i) =>
+    `<button class="zp-row${i ? "" : " first"}" data-code="${r.code}"><span class="n">${r.c.small ? "–" : i + 1}</span>${flag(r.code)}<span class="name">${nameOf(r.code)}` +
+    `${[own(r.c), r.c.small ? "few people online, not ranked" : "", r.c.est ? "estimated" : ""].filter(Boolean).map(t => `<small>${t}</small>`).join("")}</span><span class="v">${pctTxt(r.score)}</span></button>`).join("");
+  if (!sel.all) {
+    const day = d3.range(24).map(u => ({ u, start: (((u + o) * 60) % 1440 + 1440) % 1440, r: rankAt(u, members)[0] })).filter(d => d.r).sort((a, b) => a.start - b.start);
+    const runs = [];
+    for (const d of day) {
+      const last = runs[runs.length - 1];
+      if (last && last.code === d.r.code && last.end === d.start) { last.end += 60; last.max = Math.max(last.max, d.r.score); last.us.push(d.u); }
+      else runs.push({ code: d.r.code, start: d.start, end: d.start + 60, max: d.r.score, us: [d.u] });
+    }
+    if (runs.length > 1 && runs[0].code === runs[runs.length - 1].code && runs[runs.length - 1].end % 1440 === runs[0].start) {
+      const first = runs.shift(), last = runs[runs.length - 1];
+      last.end = first.end; last.max = Math.max(last.max, first.max); last.us.push(...first.us);
+    }
+    const span = r => r.us.length === 24 ? "All day" : `${fmtMin(r.start)}–${r.end === 1440 ? "24:00" : fmtMin(r.end)}`;
+    html += "<h2>Leader through the day, local time</h2>" + runs.map(r =>
+      `<div class="zp-row${r.us.includes(h) ? " now" : ""}"><span class="hrs">${span(r)}</span>${flag(r.code)}<span class="name">${nameOf(r.code)}</span><span class="v">${pctTxt(r.max)}</span></div>`).join("");
+  }
+  html += `<p class="zp-note">100% is the highest value any ranked country reaches at any hour. Labels marked * are estimates.${sel.all ? "" : " Through the day shows each leader's peak in those hours."} Standard time, no daylight saving.</p>`;
+  body.innerHTML = html; body.scrollTop = keep;
+}
+$("allBtn").addEventListener("click", e => { if (sel && sel.all) closePanel(); else selectZone({ all: true }, e.currentTarget); });
+const openColumn = (d, el) => { selectZone({ o: d.o, exact: false }, el); if (sel) flyTo(d.o * 15, 15); };
+cellsSel.attr("tabindex", 0).attr("role", "button").attr("aria-label", d => "Show data for " + fmtZone(d.o))
+  .on("click", (e, d) => openColumn(d, e.currentTarget))
+  .on("keydown", (e, d) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openColumn(d, e.currentTarget); } });
+addEventListener("keydown", e => { if (e.key === "Escape") closePanel(); });
+
+// ---------- Controls ----------
+function setNow() {
+  const n = new Date();
+  slider.value = n.getUTCHours() * 60 + n.getUTCMinutes();
+  render();
+}
+function setPlaying(p) { playing = p; acc = 0; $("play").textContent = p ? "❚❚" : "▶"; $("play").setAttribute("aria-label", p ? "Pause" : "Play"); }
+function playTick(dt) {
+  acc += dt / 1000 * 160;
+  if (acc >= 1) { const s = Math.floor(acc); acc -= s; slider.value = (+slider.value + s) % 1440; render(); }
+}
+$("play").addEventListener("click", () => setPlaying(!playing));
+slider.addEventListener("input", render);
+$("nowBtn").addEventListener("click", () => { setPlaying(false); setNow(); });
+if (trends) $("caption").textContent = "Share of Google searches that are porn, by hour · typical day, 19–26 Nov 2026";
+else { $("caption").textContent = "No search data. Run build-all.mjs to create it."; $("allBtn").hidden = true; }
+
+// ---------- Start ----------
+camera.position.copy(dirOf(70, 18).multiplyScalar(homeDist));
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(layout, 100); });
+new ResizeObserver(layout).observe(footerEl);
+setNow(); layout(); requestAnimationFrame(frame);
+try {
+  const get = (u, what) => fetch(u).then(r => { if (!r.ok) throw new Error(what + " " + r.status); return r.json(); });
+  const [world, tz, ...imgs] = await Promise.all([get(WORLD_URL, "borders"), get(TZ_URL, "time zones"), ...DATA.map(c => loadImg(flagUrl(c.code, 640)))]);
+  $("status").textContent = "Shaping the globe…"; await nextFrame();
+  features = topojson.feature(world, world.objects.countries).features;
+  for (const f of features) if (f.id == null && f.properties.name === "Kosovo") f.id = "XK";   // has no id in the map file
+  zones = tz.features.filter(f => f.geometry);
+  for (const f of zones) for (const p of polysOf(f)) if (d3.geoArea({ type: "Polygon", coordinates: p }) > 2 * Math.PI) p.forEach(r => r.reverse());
+  for (const f of [...features, ...zones]) f.bounds = d3.geoBounds(f);
+  paintMap(world, features, zones, Object.fromEntries(DATA.map((c, i) => [c.code, imgs[i]])));
+  await nextFrame();
+  weaveOcean();
+  await nextFrame();
+  await shapeBulges(features);
+  if (!zoomed) camera.position.copy(dirOf(...homeView()).multiplyScalar(homeDist));
+  globe.visible = shapes.visible = true; dirty = true;
+  $("status").remove();
+} catch (e) {
+  console.error(e);
+  $("status").textContent = "Couldn't load the globe (" + e.message + "). Check your connection and reload.";
+}
+</script>
+</body>
+</html>
