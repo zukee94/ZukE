@@ -145,9 +145,33 @@
   button.zp-row:hover { background: rgba(255,255,255,.06); }
   button.zp-row.picked { background: rgba(255,77,109,.18); }
   button.zp-row.picked .name { font-weight: 600; }
+
+  /* ---------- Welcome screen ---------- */
+  #splash { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 34px; padding: 24px; text-align: center;
+    background: radial-gradient(ellipse at 50% 45%, rgba(120,10,40,.55), rgba(7,2,4,.97) 70%), #070204; transition: opacity .6s ease; }
+  #splash.gone { opacity: 0; pointer-events: none; }
+  #splash h1 { margin: 0; font-size: clamp(40px, 8vw, 96px); font-weight: 700; letter-spacing: .5px; color: #ffd1da;
+    text-shadow: 0 0 8px #ff2d55, 0 0 24px #ff2d55, 0 0 60px rgba(255,45,85,.7); animation: buzz 6s infinite; }
+  @keyframes buzz { 0%, 92%, 100% { opacity: 1 } 93% { opacity: .82 } 95% { opacity: 1 } 96% { opacity: .88 } }
+  @media (prefers-reduced-motion: reduce) { #splash h1 { animation: none; } }
+  #enter { font-size: 18px; padding: 14px 28px; border-radius: 30px; border: 1px solid rgba(255,140,165,.6); background: rgba(255,45,85,.16);
+    color: #fff; box-shadow: 0 0 22px rgba(255,45,85,.35); }
+  #enter:hover, #enter:focus-visible { background: rgba(255,45,85,.3); outline: none; box-shadow: 0 0 34px rgba(255,45,85,.6); }
+  #splashStatus { color: var(--muted); font-size: 13px; min-height: 1.2em; }
+  #camChip { position: fixed; right: 12px; top: 52px; z-index: 7; font-size: 12px; padding: 6px 12px; border-radius: 16px;
+    background: rgba(26,8,16,.85); border: 1px solid var(--border); color: var(--text); }
+  #camChip::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff3b5c; margin-right: 8px; box-shadow: 0 0 6px #ff3b5c; }
+  #camChip[hidden] { display: none; }
 </style>
 </head>
 <body>
+<div id="splash" role="dialog" aria-modal="true" aria-labelledby="splashTitle">
+  <h1 id="splashTitle">So Happy to see you</h1>
+  <button id="enter">Happy to see you too, and I'm 18+</button>
+  <div id="splashStatus" aria-live="polite">Getting the globe ready…</div>
+</div>
+<div id="camChip" hidden>Camera on · checking if anyone's here</div>
+<video id="camVideo" playsinline muted hidden></video>
 <div id="stage">
   <canvas id="windows" aria-hidden="true"></canvas><div id="lit" aria-hidden="true"></div>
   <canvas id="globe" tabindex="0" aria-label="Globe. Drag to rotate, scroll or pinch to zoom, or use the arrow keys and plus or minus; Home resets the view. Click a country to reveal it and see its 24-hour timeline."></canvas>
@@ -270,6 +294,7 @@ const HEIGHT_GLSL = `
 `;
 const SHADE_GLSL = `
   uniform float uSun, uSel, uHover; uniform vec3 uLight;
+  vec3 heat(float v){ float t = pow(clamp(v, 0., 1.), .55); return mix(mix(vec3(.98, .7, .76), vec3(.78, .12, .26), smoothstep(0., .5, t)), vec3(.2, .01, .06), smoothstep(.5, 1., t)); }
   float sunEl(float lonDeg){ return 90. - abs(mod(lonDeg - uSun + 540., 360.) - 180.); }
   float dayAt(float lonDeg){ return smoothstep(-10., 14., sunEl(lonDeg)); }
   // lo: how much light is left at night
@@ -298,6 +323,7 @@ const globeMat = new THREE.ShaderMaterial({
     void main(){
       bool shown = uSel > .5 && abs(idAt(vUv) - uSel) < .5;           // only the clicked country shows its flag
       vec3 col = shown ? texture2D(tFlag, vUv).rgb : texture2D(tMap, vUv).rgb;
+      if (!shown && idAt(vUv) > .5) col *= heat(valAt(idAt(vUv))) / vec3(.55, .165, .282);   // satin base colour -> value colour
       float id = idAt(vUv), prof = texture2D(tProf, vUv).r, val = valAt(id);
       vec3 up = dirAt(vUv), N = up;
       vec2 e = vec2(1.25 / ${GW}., 1.25 / ${GH}.);
@@ -419,10 +445,11 @@ const shapes = new THREE.Mesh(shapeGeo, new THREE.ShaderMaterial({
       gl_Position = h < .0015 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(vPos, 1.);
     }`,
   fragmentShader: SHADE_GLSL + `
-    uniform sampler2D tMap, tFlag;
+    uniform sampler2D tMap, tFlag, tVal;
     varying vec2 vUv; varying vec3 vPos, vN, vUp; varying float vId, vT, vVein;
     void main(){
-      vec3 col = (uSel > .5 && abs(vId - uSel) < .5 ? texture2D(tFlag, vUv) : texture2D(tMap, vUv)).rgb, V = normalize(cameraPosition - vPos), N = normalize(vN);
+      bool shown = uSel > .5 && abs(vId - uSel) < .5;
+      vec3 col = shown ? texture2D(tFlag, vUv).rgb : heat(texture2D(tVal, vec2((vId + .5) / 256., .5)).r), V = normalize(cameraPosition - vPos), N = normalize(vN);
       vec2 w = vec2(atan(vN.x, vN.z) * 12., vT * 70.), fw = fwidth(w);      // woven cloth
       vec2 k = abs(fract(w) - .5);
       col *= 1. - .12 * (1. - smoothstep(.25, .7, max(fw.x, fw.y))) * max(smoothstep(.3, .5, k.x), smoothstep(.3, .5, k.y));
@@ -1076,7 +1103,7 @@ const openColumn = (d, el) => { selectZone({ o: d.o, exact: false }, el); if (se
 cellsSel.attr("tabindex", 0).attr("role", "button").attr("aria-label", d => "Show data for " + fmtZone(d.o))
   .on("click", (e, d) => openColumn(d, e.currentTarget))
   .on("keydown", (e, d) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openColumn(d, e.currentTarget); } });
-addEventListener("keydown", e => { if (e.key === "Escape") closePanel(); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !splashUp) closePanel(); });
 
 // ---------- Controls ----------
 function setNow() {
@@ -1094,6 +1121,72 @@ slider.addEventListener("input", render);
 $("nowBtn").addEventListener("click", () => { setPlaying(false); setNow(); });
 if (trends) $("caption").textContent = "Share of Google searches that are porn, by hour · typical day, 19–26 Nov 2026";
 else { $("caption").textContent = "No search data. Run build-all.mjs to create it."; $("allBtn").hidden = true; }
+
+// ---------- Welcome screen ----------
+const splash = $("splash"), IDLE_MS = 120000, EMPTY_MS = 15000;
+let splashUp = true, lastInput = performance.now();
+function showSplash() {
+  setPlaying(false); closePanel();
+  splashUp = true; splash.classList.remove("gone"); splash.removeAttribute("aria-hidden");
+  $("enter").focus({ preventScroll: true });
+}
+function hideSplash() {
+  splashUp = false; lastInput = performance.now();
+  splash.classList.add("gone"); splash.setAttribute("aria-hidden", "true");
+  canvas.focus({ preventScroll: true });
+}
+$("enter").addEventListener("click", () => { hideSplash(); askCamera(); });
+for (const ev of ["pointerdown", "pointermove", "wheel", "keydown", "touchstart"])
+  addEventListener(ev, () => { lastInput = performance.now(); if (scanning) stopScan(); }, { passive: true, capture: true });
+
+// ---------- Empty-room check (camera) ----------
+// Permission is asked once, on entering. The camera then stays OFF until nobody has touched the
+// page for 2 minutes; only then it looks for people, on this device only (nothing is recorded or sent).
+// If nobody is seen for 15 seconds, the welcome screen comes back. Any interaction turns it off.
+const camVideo = $("camVideo"), camChip = $("camChip");
+let camOK = false, scanning = false, stream = null, detector = null, lastSeen = 0, scanTimer = 0;
+async function askCamera() {
+  if (camOK || !navigator.mediaDevices?.getUserMedia) return;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: true });
+    s.getTracks().forEach(t => t.stop());                  // only asking for permission now
+    camOK = true;
+  } catch { camOK = false; }                               // declined or no camera: the check stays off
+}
+async function loadDetector() {
+  if (detector) return detector;
+  const V = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+  const { FilesetResolver, ObjectDetector } = await import(V + "/vision_bundle.mjs");
+  const files = await FilesetResolver.forVisionTasks(V + "/wasm");
+  detector = await ObjectDetector.createFromOptions(files, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite" },
+    runningMode: "VIDEO", scoreThreshold: .4, categoryAllowlist: ["person"], maxResults: 1
+  });
+  return detector;
+}
+async function startScan() {
+  scanning = true; lastSeen = performance.now(); camChip.hidden = false;
+  try {
+    const [d, s] = await Promise.all([loadDetector(), navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } })]);
+    if (!scanning) { s.getTracks().forEach(t => t.stop()); return; }
+    stream = s; camVideo.srcObject = s; await camVideo.play();
+    scanTimer = setInterval(() => {
+      if (!scanning || camVideo.readyState < 2) return;
+      const now = performance.now(), found = d.detectForVideo(camVideo, now).detections.length > 0;
+      if (found) lastSeen = now;
+      else if (now - lastSeen > EMPTY_MS) { stopScan(); showSplash(); }
+    }, 500);
+  } catch { stopScan(); camOK = false; }                   // camera or detector unavailable: give up quietly
+}
+function stopScan() {
+  scanning = false; clearInterval(scanTimer); camChip.hidden = true;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  camVideo.srcObject = null;
+}
+setInterval(() => {
+  if (!splashUp && camOK && !scanning && !document.hidden && performance.now() - lastInput > IDLE_MS) startScan();
+}, 1000);
+document.addEventListener("visibilitychange", () => { if (document.hidden && scanning) stopScan(); });
 
 // ---------- Start ----------
 camera.position.copy(dirOf(70, 18).multiplyScalar(homeDist));
@@ -1116,10 +1209,12 @@ try {
   await shapeBulges(features);
   if (!zoomed) camera.position.copy(dirOf(...homeView()).multiplyScalar(homeDist));
   globe.visible = shapes.visible = true; dirty = true;
+  $("splashStatus").textContent = "Ready";
   $("status").remove();
 } catch (e) {
   console.error(e);
   $("status").textContent = "Couldn't load the globe (" + e.message + "). Check your connection and reload.";
+  $("splashStatus").textContent = "Couldn't load the globe. Check your connection and reload.";
 }
 </script>
 </body>
