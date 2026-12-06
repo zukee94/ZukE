@@ -164,6 +164,9 @@
     background: rgba(26,8,16,.85); border: 1px solid var(--border); color: var(--text); }
   #camChip::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff3b5c; margin-right: 8px; box-shadow: 0 0 6px #ff3b5c; }
   #camChip[hidden] { display: none; }
+  #camDebug { position: fixed; left: 12px; top: 52px; z-index: 21; font: 12px/1.5 ui-monospace, Consolas, monospace; padding: 8px 10px; border-radius: 8px; background: rgba(0,0,0,.8); color: #fff; white-space: pre; max-width: 92vw; }
+  #camDebug[hidden] { display: none; }
+  #camDebug video { display: block; width: 160px; margin-top: 6px; border-radius: 4px; transform: scaleX(-1); }
 </style>
 </head>
 <body>
@@ -173,6 +176,7 @@
   <div id="splashStatus" aria-live="polite">Getting the globe ready…</div>
 </div>
 <div id="camChip" hidden>Camera on · checking if anyone's here</div>
+<div id="camDebug" hidden></div>
 <video id="camVideo" playsinline muted hidden></video>
 <audio id="mood" src="audio/mood.mp3" loop preload="none"></audio>
 <div id="stage">
@@ -1127,7 +1131,9 @@ if (trends) $("caption").textContent = "Share of Google searches that are porn, 
 else { $("caption").textContent = "No search data. Run build-all.mjs to create it."; $("allBtn").hidden = true; }
 
 // ---------- Welcome screen ----------
-const splash = $("splash"), IDLE_MS = 120000, EMPTY_MS = 10000;
+// add ?camdebug to the address to see what the empty-room check is doing (and wait 15 s instead of 2 min)
+const CAM_DEBUG = new URLSearchParams(location.search).has("camdebug");
+const splash = $("splash"), IDLE_MS = CAM_DEBUG ? 15000 : 120000, EMPTY_MS = 10000;
 let splashUp = true, lastInput = performance.now();
 function showSplash() {
   setPlaying(false); closePanel(); musicOff();
@@ -1174,48 +1180,85 @@ for (const ev of ["pointerdown", "pointermove", "wheel", "keydown", "touchstart"
 // page for 2 minutes; only then it looks for people, on this device only (nothing is recorded or sent).
 // If nobody is seen for 10 seconds, the welcome screen comes back. Any interaction turns it off.
 const camVideo = $("camVideo"), camChip = $("camChip");
-let camOK = false, scanning = false, stream = null, detector = null, lastSeen = 0, scanTimer = 0;
+let camOK = false, camDenied = false, scanning = false, stream = null, detector = null, lastSeen = 0, scanTimer = 0;
+let camState = "not asked yet", lastScore = 0, retryAt = 0;
+const camError = e => (e && (e.name || e.message)) || "unknown error";
 async function askCamera() {
-  if (camOK || !navigator.mediaDevices?.getUserMedia) return;
+  if (camOK || camDenied || !navigator.mediaDevices?.getUserMedia) { if (!navigator.mediaDevices?.getUserMedia) camState = "no camera support"; return; }
+  camState = "asking permission";
   try {
     const s = await navigator.mediaDevices.getUserMedia({ video: true });
     s.getTracks().forEach(t => t.stop());                  // only asking for permission now
-    camOK = true;
-  } catch { camOK = false; }                               // declined or no camera: the check stays off
+    camOK = true; camState = "allowed, camera off";
+  } catch (e) {
+    camState = "not allowed: " + camError(e);
+    if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) camDenied = true;
+    else retryAt = performance.now() + 30000;              // e.g. camera busy in another app: try again later
+  }
 }
+// if permission was already given (earlier visit, or answered late), don't depend on the first ask
+navigator.permissions?.query({ name: "camera" }).then(p => {
+  const sync = () => { if (p.state === "granted") { camOK = true; camDenied = false; } else if (p.state === "denied") { camOK = false; camDenied = true; camState = "blocked in browser settings"; } };
+  sync(); p.onchange = sync;
+}).catch(() => {});
 async function loadDetector() {
   if (detector) return detector;
+  camState = "loading detector";
   const V = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
   const { FilesetResolver, ObjectDetector } = await import(V + "/vision_bundle.mjs");
   const files = await FilesetResolver.forVisionTasks(V + "/wasm");
   detector = await ObjectDetector.createFromOptions(files, {
     baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite" },
-    runningMode: "VIDEO", scoreThreshold: .4, categoryAllowlist: ["person"], maxResults: 1
+    runningMode: "VIDEO", scoreThreshold: .3, categoryAllowlist: ["person"], maxResults: 3
   });
   return detector;
 }
+const PERSON_SCORE = .55;                                 // stricter than before: posters, coats and shadows don't count
 async function startScan() {
-  scanning = true; lastSeen = performance.now(); camChip.hidden = false;
+  scanning = true; lastSeen = performance.now(); camChip.hidden = false; lastScore = 0;
   try {
     const [d, s] = await Promise.all([loadDetector(), navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } })]);
     if (!scanning) { s.getTracks().forEach(t => t.stop()); return; }
     stream = s; camVideo.srcObject = s; await camVideo.play();
+    camState = "looking for people";
     scanTimer = setInterval(() => {
       if (!scanning || camVideo.readyState < 2) return;
-      const now = performance.now(), found = d.detectForVideo(camVideo, now).detections.length > 0;
-      if (found) lastSeen = now;
-      else if (now - lastSeen > EMPTY_MS) { stopScan(); showSplash(); }
+      const now = performance.now(), dets = d.detectForVideo(camVideo, now).detections;
+      lastScore = dets.reduce((m, x) => Math.max(m, x.categories[0]?.score || 0), 0);
+      if (lastScore >= PERSON_SCORE) lastSeen = now;
+      else if (now - lastSeen > EMPTY_MS) { stopScan(); camState = "room empty: back to welcome"; showSplash(); }
     }, 500);
-  } catch { stopScan(); camOK = false; }                   // camera or detector unavailable: give up quietly
+  } catch (e) {
+    stopScan(); camState = "camera error: " + camError(e);
+    if (e && e.name === "NotAllowedError") { camOK = false; camDenied = true; } else retryAt = performance.now() + 30000;   // try again in 30 s
+  }
 }
 function stopScan() {
   scanning = false; clearInterval(scanTimer); camChip.hidden = true;
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   camVideo.srcObject = null;
+  if (camOK && !/error|empty/.test(camState)) camState = "allowed, camera off";
 }
 setInterval(() => {
-  if (!splashUp && camOK && !scanning && !document.hidden && performance.now() - lastInput > IDLE_MS) startScan();
-}, 1000);
+  const now = performance.now();
+  if (!camOK && !camDenied && !splashUp && retryAt && now > retryAt) { retryAt = 0; askCamera(); }
+  if (!splashUp && camOK && !scanning && !document.hidden && now > retryAt && now - lastInput > IDLE_MS) startScan();
+  if (CAM_DEBUG) {
+    const dbg = $("camDebug"); dbg.hidden = false;
+    const idle = Math.round((now - lastInput) / 1000);
+    dbg.firstChild?.nodeType === 3 ? null : dbg.prepend(document.createTextNode(""));
+    dbg.firstChild.textContent =
+      `camera: ${camState}
+permission: ${camDenied ? "denied" : camOK ? "granted" : "not granted"}
+` +
+      `idle: ${idle}s (checks after ${IDLE_MS / 1000}s)   page ${document.hidden ? "HIDDEN" : "visible"}
+` +
+      (scanning ? `person score: ${lastScore.toFixed(2)} (needs ${PERSON_SCORE})   nobody for ${Math.round((now - lastSeen) / 1000)}s of ${EMPTY_MS / 1000}s` : "not scanning");
+    if (scanning && camVideo.srcObject && !dbg.querySelector("video")) {
+      const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = camVideo.srcObject; v.play().catch(() => {}); dbg.appendChild(v);
+    } else if (!scanning) dbg.querySelector("video")?.remove();
+  }
+}, 500);
 document.addEventListener("visibilitychange", () => { if (document.hidden && scanning) stopScan(); });
 
 // ---------- Start ----------
