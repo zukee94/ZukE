@@ -19,6 +19,8 @@ One row per round. A run's overall stats are repeated on each of its rows.
 | avgSecBetweenAttacks, attacks | Average seconds between attacks (counted from the first attack), and the attack count |
 | groundSlams, boltsThrown | Ground slams used, and lightning bolts thrown |
 | maxBoltsBetweenComboResets | Most bolts thrown between two hits taken |
+| comboPower | Lightning Bolts or Combo Bomb (empty in runs logged before the choice existed) |
+| comboBombs, biggestComboBomb, comboBombKills | Combo bombs set off, the largest count detonated at once, and enemies they killed |
 | shieldRaises, shieldHits | Times the shield was raised, and hits it blocked |
 | worstMapLossPct | The most of the shield map that was ever blacked out |
 | glassShatters, glassRebuildSec | Glass shield breaks, and its rebuild time setting |

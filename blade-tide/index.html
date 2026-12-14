@@ -54,6 +54,8 @@
   #overlay .stats div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 17px; color: #b8a890; }
   #overlay .stats b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; white-space: nowrap; }
   #overlay .logged { font-size: 15px; font-style: italic; color: #9a8d78; }
+  #overlay .loglink { display: inline-block; margin-top: 4px; padding: 8px 18px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 15px; letter-spacing: 0.06em; color: #f0e2c8; text-decoration: none; border: 1px solid #9a7a48; border-radius: 6px; background: rgba(44, 20, 14, 0.9); }
+  #overlay .loglink:hover { border-color: #d81e1e; box-shadow: 0 0 14px rgba(216, 30, 30, 0.45); }
   #overlay table { margin: 8px auto; border-collapse: collapse; font-size: 15px; color: #d8c9b0; }
   #overlay th { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 13px; letter-spacing: 0.06em; color: #9a8d78; }
   #overlay th, #overlay td { padding: 5px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
@@ -133,69 +135,6 @@ function adaptResolution(realDt) {
   if (slowAvg > 1 / 45 && prHold <= 0) { next = Math.max(PR_MIN, pixelRatio - 0.15); if (next < pixelRatio) prTrial = { pr: pixelRatio, avg: slowAvg }; }
   else if (slowAvg < 1 / 58 && pixelRatio < PR_MAX) next = Math.min(PR_MAX, pixelRatio + 0.1);
   if (next !== pixelRatio) { prCooldown = next < pixelRatio ? 1 : 3; pixelRatio = next; renderer.setPixelRatio(pixelRatio); }
-}
-// Merge an enemy's static pieces: under each joint, plain leaf meshes that share a material
-// become one mesh (one draw call). Anything the animation or LOD code touches is left alone.
-const _mm = new THREE.Matrix4();
-function mergeStatic(parts) {
-  const keep = new Set();
-  const mark = v => {
-    if (!v) return;
-    if (v.isObject3D) keep.add(v);
-    else if (Array.isArray(v)) v.forEach(mark);
-  };
-  for (const k in parts) if (k !== 'g' && k !== 'rig' && k !== 'lod') mark(parts[k]);
-  const L = parts.lod;
-  const fine = new Set(L ? L.fine : []), small = new Set(L ? L.small : []);
-  if (L) L.swaps.forEach(s => keep.add(s[0]));
-  const groups = [];
-  parts.g.traverse(o => { if (o.children.length) groups.push(o); });
-  for (const grp of groups) {
-    const byMat = new Map();
-    for (const m of grp.children) {
-      if (!m.isMesh || m.isInstancedMesh || m.children.length || keep.has(m) || Array.isArray(m.material) || !m.geometry.attributes.normal || m.material.map && !m.geometry.attributes.uv) continue;
-      const cat = fine.has(m) ? 'fine' : small.has(m) ? 'small' : '';
-      if (!m.visible && cat !== 'fine') continue;
-      m.updateMatrix();
-      if (m.matrix.determinant() < 0) continue;      // mirrored parts would turn inside out
-      const key = m.material.uuid + (m.castShadow ? 's' : '') + cat;
-      if (!byMat.has(key)) byMat.set(key, []);
-      byMat.get(key).push(m);
-      m.userData.cat = cat;
-    }
-    for (const list of byMat.values()) {
-      if (list.length < 2) continue;
-      const pos = [], nor = [], uvs = [], withUv = !!list[0].material.map;
-      for (const m of list) {
-        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
-        const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
-        const nm = new THREE.Matrix3().getNormalMatrix(m.matrix), v = new THREE.Vector3();
-        for (let i = 0; i < P.count; i++) {
-          v.fromBufferAttribute(P, i).applyMatrix4(m.matrix); pos.push(v.x, v.y, v.z);
-          v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
-          if (withUv) uvs.push(U.getX(i), U.getY(i));
-        }
-        if (g !== m.geometry) g.dispose();
-        grp.remove(m);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-      if (withUv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      const merged = new THREE.Mesh(geo, list[0].material);
-      merged.castShadow = list[0].castShadow;
-      merged.userData.merged = true;
-      const cat = list[0].userData.cat;
-      if (cat) {
-        // the merged piece takes the place of its parts in the LOD lists
-        const arr = L[cat];
-        for (const m of list) arr.splice(arr.indexOf(m), 1);
-        arr.push(merged);
-        merged.visible = list[0].visible;
-      }
-      grp.add(merged);
-    }
-  }
 }
 function dropEnemy(e) { scene.remove(e.g); e.g.traverse(o => { if (o.userData.merged) o.geometry.dispose(); }); }
 // Small parts don't cast shadows: a shadow pass draws every caster again
@@ -1000,39 +939,12 @@ const haloSprite = (color, opacity) => new THREE.SpriteMaterial({ map: DOT_TEX, 
 function makeHalo(mat, x, y, z) { const s = new THREE.Sprite(mat); s.position.set(x, y, z); return s; }
 const HALO_SIZE = 0.5;
 
-// Designed eyes: a narrow almond-shaped glowing iris with a slit pupil, set under a
-// heavy brow and slanted into a glare. The "lid" part squashes shut to blink.
-const eyeGeo = new THREE.SphereGeometry(1, 14, 10);
-const browGeo = new THREE.BoxGeometry(1, 1, 1);
-const pupilMat = new THREE.MeshBasicMaterial({ color: 0x080000, fog: false });
-function makeEye(parent, x, y, z, size, irisMat, browMat, slant) {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  g.rotation.z = slant;
-  const lid = new THREE.Group();
-  const iris = new THREE.Mesh(eyeGeo, irisMat);
-  iris.scale.set(size, size * 0.42, size * 0.4);
-  const pupil = new THREE.Mesh(eyeGeo, pupilMat);
-  pupil.scale.set(size * 0.2, size * 0.38, size * 0.12);
-  pupil.position.z = size * 0.34;
-  lid.add(iris, pupil);
-  g.add(lid);
-  if (browMat) {
-    const brow = new THREE.Mesh(browGeo, browMat);
-    brow.scale.set(size * 2.5, size * 0.5, size * 0.9);
-    brow.position.set(0, size * 0.48, size * 0.15);
-    g.add(brow);
-  }
-  parent.add(g);
-  return lid;
-}
 const huskEyeMat = new THREE.MeshBasicMaterial({ color: 0xeaa8ff, fog: false });
 const huskHaloMat = haloSprite(0xa040e0, 0.28);
 const skitEyeMat = new THREE.MeshBasicMaterial({ color: 0xf0b850, fog: false });
 const skitHaloMat = haloSprite(0xe07a20, 0.28);
 const toadEyeMat = new THREE.MeshBasicMaterial({ color: 0xc8f070, fog: false });
 const toadHaloMat = haloSprite(0x70d020, 0.28);
-const haloGeoE = new THREE.SphereGeometry(0.22, 10, 8);
 
 const crystalMat = new THREE.MeshBasicMaterial({ color: 0xb455ff });
 const emberMat = new THREE.MeshBasicMaterial({ color: 0xff7a20 });
@@ -1048,249 +960,164 @@ function addBloodAura(rig, y, size) {
   rig.add(s);
 }
 
-// ---- Procedural skin textures: painted once per kind, shared by every enemy of that kind ----
-function skinTexture(kind) {
-  const S = 256, c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const rnd = seeded(kind.length * 31, 17);
-  // draw something and its copies across the edges so the texture tiles without seams
-  const wrap = (x, y, r, fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) if (x + ox > -r && x + ox < S + r && y + oy > -r && y + oy < S + r) fn(x + ox, y + oy); };
-  const blob = (x, y, r, col) => wrap(x, y, r, (X, Y) => { g.fillStyle = col; g.beginPath(); g.arc(X, Y, r, 0, Math.PI * 2); g.fill(); });
-  const walk = (steps, len, col, lw) => {
-    let x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI * 2;
-    g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(x, y);
-    for (let i = 0; i < steps; i++) { a += (rnd() - 0.5) * 1.2; x += Math.cos(a) * len; y += Math.sin(a) * len; g.lineTo(x, y); }
-    g.stroke();
-  };
-  if (kind === 'husk') {           // leathery hide with cracked plates, bony nubs and faint glowing veins
-    g.fillStyle = '#3b3052'; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 300; i++) blob(rnd() * S, rnd() * S, 4 + rnd() * 14, rnd() < 0.6 ? 'rgba(18,12,28,0.2)' : 'rgba(95,75,125,0.12)');
-    for (let i = 0; i < 45; i++) walk(8, 9, 'rgba(10,6,16,0.65)', 1.6);
-    for (let i = 0; i < 16; i++) walk(14, 6, 'rgba(190,110,255,0.32)', 1);
-    for (let i = 0; i < 70; i++) blob(rnd() * S, rnd() * S, 1.5 + rnd() * 3, 'rgba(210,190,230,0.16)');
-  } else if (kind === 'skitter') { // chitin: segmented bands, glossy streaks, fine hairs, orange markings
-    g.fillStyle = '#2b1b13'; g.fillRect(0, 0, S, S);
-    for (let y = 0; y < S; y += 32) { g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(0, y, S, 6); g.fillStyle = 'rgba(255,190,150,0.07)'; g.fillRect(0, y + 7, S, 3); }
-    for (let i = 0; i < 8; i++) blob(rnd() * S, rnd() * S, 6 + rnd() * 10, 'rgba(255,120,30,0.3)');
-    for (let i = 0; i < 140; i++) { const x = rnd() * S, y = rnd() * S; g.strokeStyle = 'rgba(255,200,160,0.1)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 6 + rnd() * 8, y + (rnd() - 0.5) * 3); g.stroke(); }
-    for (let i = 0; i < 1100; i++) { const x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI * 2, l = 2 + rnd() * 4; g.strokeStyle = 'rgba(8,4,2,0.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
-  } else {                         // dusktoad: warty, blotchy skin with slimy glints
-    g.fillStyle = '#2f3b1f'; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 45; i++) blob(rnd() * S, rnd() * S, 8 + rnd() * 18, 'rgba(10,16,6,0.33)');
-    for (let i = 0; i < 230; i++) {
-      const x = rnd() * S, y = rnd() * S, r = 2 + rnd() * 5;
-      blob(x, y, r, 'rgba(105,125,55,0.55)');
-      blob(x - r * 0.3, y - r * 0.3, r * 0.4, 'rgba(205,225,140,0.25)');
-    }
-    for (let i = 0; i < 90; i++) blob(rnd() * S, rnd() * S, 1 + rnd() * 1.5, 'rgba(185,255,120,0.28)');
-  }
-  const img = g.getImageData(0, 0, S, S), px = img.data;
-  for (let i = 0; i < px.length; i += 4) { const n = (rnd() - 0.5) * 18; px[i] = clamp(px[i] + n, 0, 255); px[i + 1] = clamp(px[i + 1] + n, 0, 255); px[i + 2] = clamp(px[i + 2] + n, 0, 255); }
-  g.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
-  return tex;
+// ---- Enemies: three simple, blocky low-poly creatures ----
+// Every shape is made once here and shared by all enemies, and each enemy is only a handful
+// of pieces with plain flat-shaded colour: cheap to draw, nothing to build when one spawns,
+// and one model at every distance, so nothing ever switches on or off as they approach.
+const box = (w, h, d, ty = 0, tz = 0) => new THREE.BoxGeometry(w, h, d).translate(0, ty, tz);
+const EG = {
+  // Brute (husk): a hulking slab of stone with a glowing visor slit and long club arms
+  bruteBody: new THREE.DodecahedronGeometry(0.62, 0),
+  bruteArm: box(0.26, 0.92, 0.26, -0.46),
+  bruteClaw: new THREE.ConeGeometry(0.16, 0.34, 4).rotateX(Math.PI).translate(0, -1.04, 0),
+  bruteLeg: box(0.28, 0.62, 0.3, -0.31),
+  bruteVisor: new THREE.BoxGeometry(0.42, 0.08, 0.06),
+  bruteCrystal: new THREE.OctahedronGeometry(0.2, 0),
+  // Darter (skitter): a low arrowhead of chitin on four splayed legs with two front hooks
+  darterBody: new THREE.OctahedronGeometry(0.44, 0),
+  darterTail: new THREE.ConeGeometry(0.11, 0.62, 4).rotateX(-Math.PI / 2).translate(0, 0, -0.31),
+  darterLeg: box(0.06, 0.72, 0.06, -0.36),
+  darterHook: new THREE.ConeGeometry(0.055, 0.38, 4).rotateX(Math.PI / 2).translate(0, 0, 0.19),
+  darterEye: new THREE.BoxGeometry(0.26, 0.06, 0.05),
+  darterStripe: new THREE.OctahedronGeometry(0.12, 0),
+  // Gulper (dusktoad): a squat round lump with a hinged lower jaw and two glowing eyes on top
+  gulperBody: new THREE.IcosahedronGeometry(0.56, 0),
+  gulperJaw: box(0.74, 0.11, 0.38, 0, 0.19),
+  gulperEye: new THREE.IcosahedronGeometry(0.1, 0),
+  gulperSac: new THREE.IcosahedronGeometry(0.13, 0),
+  gulperArm: box(0.14, 0.52, 0.14, -0.26),
+  gulperLeg: new THREE.IcosahedronGeometry(0.23, 0),
+};
+// Plain flat-shaded colour; each enemy gets its own copy so it can flash white when hit
+const bodyMat = (color, elite) => new THREE.MeshLambertMaterial({ color: elite ? 0x7a2020 : color, flatShading: true });
+const part = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; return m; };
+// A single glowing eye shape inside a "lid" group that squashes shut to blink
+function slitEye(parent, geo, mat, x, y, z) {
+  const lid = new THREE.Group();
+  lid.position.set(x, y, z);
+  const m = new THREE.Mesh(geo, mat);
+  lid.add(m);
+  parent.add(lid);
+  return lid;
 }
-const SKINS = {};
-const skin = k => SKINS[k] || (SKINS[k] = skinTexture(k));
-// Blood versions use the same skin tinted red
-const skinMat = (kind, elite, rough = 0.5, metal = 0.15) =>
-  new THREE.MeshStandardMaterial({ map: skin(kind), color: elite ? 0xff7070 : 0xffffff, roughness: rough, metalness: metal, flatShading: true });
+function bloodUp(mat, r, y, size) { mat.emissive.setHex(0x300000); addBloodAura(r, y, size); }
 
-// Enemies are kept simple on purpose: one model at every distance (no detail levels that
-// switch on and off), and few parts, so they stay cheap to draw and never pop.
-
-// Husk: hunched brute with glowing crystal spines, a ribbed chest, three eyes and long clawed arms.
-// Attacks by raking with its claws, switching hands each time.
+// Brute: slow, heavy, takes three hits. Raises one club arm and rakes it down, switching arms.
 const HUSK = { name: 'husk', r: 0.55, range: 1.15, reach: 1.45, windup: 0.3, lungeTime: 0.28, recover: 0.35, attack: 'claw' };
 function buildHusk(elite) {
-  const mat = skinMat('husk', elite);
+  const mat = bodyMat(0x4c4270, elite);
   const cM = elite ? bloodGlowMat : crystalMat, eM = elite ? bloodEyeMat : huskEyeMat, hM = elite ? bloodHaloMat : huskHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
-  const body = new THREE.Group();
-  body.position.y = 0.95;
-  body.rotation.x = 0.35;                         // hunched forward
+  const body = part(EG.bruteBody, mat, 0, 1.0, 0);
+  body.scale.set(1.15, 1.05, 0.85);
+  body.rotation.set(0.3, 0.3, 0);
   r.add(body);
-  const chest = mesh(new THREE.IcosahedronGeometry(0.55, 1), mat);
-  chest.scale.set(1.2, 0.95, 0.9);
-  body.add(chest);
-  for (let i = 0; i < 3; i++) {                   // bone ribs over the chest
-    const rib = mesh(new THREE.TorusGeometry(0.3 - i * 0.04, 0.025, 4, 10, Math.PI), boneMat, 0, 0.08 - i * 0.14, 0.43);
-    rib.rotation.z = Math.PI;
-    body.add(rib);
-  }
-  for (let i = 0; i < 3; i++) {                   // glowing crystal spines on the back
-    const side = i === 1 ? 0 : i ? 1 : -1;
-    const c = mesh(new THREE.OctahedronGeometry(0.13 + (i === 1 ? 0.04 : 0), 0), cM, side * 0.16, 0.36 - (i === 1 ? 0.05 : 0), -0.34, false);
-    c.scale.y = 2.4;
-    c.rotation.x = -0.7;
-    c.rotation.z = -side * 0.3;
-    body.add(c);
-  }
-  const headE = new THREE.Group();                // head sunk low and forward
-  headE.position.set(0, 0.12, 0.55);
-  body.add(headE);
-  headE.add(mesh(new THREE.DodecahedronGeometry(0.25, 0), mat));
-  headE.add(mesh(new THREE.BoxGeometry(0.32, 0.07, 0.24), boneMat, 0, -0.17, 0.06));
-  const eyes = [];
-  for (const [x, y, s] of [[-0.11, 0.03, 0.08], [0.11, 0.03, 0.08], [0, 0.14, 0.05]])
-    eyes.push(makeEye(headE, x, y, 0.2, s, eM, mat, x < 0 ? -0.35 : x > 0 ? 0.35 : 0));
-  const halo = makeHalo(hM, 0, 0.07, 0.24);
-  headE.add(halo);
-  for (const s of [-1, 1]) headE.add(taperedTube([V3(s * 0.15, 0.15, 0), V3(s * 0.32, 0.25, -0.05), V3(s * 0.42, 0.42, 0.05), V3(s * 0.38, 0.55, 0.22)], 0.06, 0.008, boneMat));
+  const crystal = part(EG.bruteCrystal, cM, 0, 1.55, -0.28);
+  crystal.scale.y = 2.2; crystal.rotation.x = -0.5; crystal.castShadow = false;
+  r.add(crystal);
+  const eyes = [slitEye(r, EG.bruteVisor, eM, 0, 1.12, 0.55)];
+  const halo = makeHalo(hM, 0, 1.12, 0.58);
+  r.add(halo);
   const arms = [], legs = [];
   for (const s of [-1, 1]) {
-    const a = new THREE.Group();                  // long arm: upper + bent forearm + three hooked claws
-    a.position.set(s * 0.66, 1.15, 0.15);
-    a.add(limb(0.17, 0.42, 0.17, mat));
-    const fore = new THREE.Group();
-    fore.position.y = -0.42;
-    fore.rotation.x = -0.5;
-    fore.add(limb(0.14, 0.42, 0.14, mat));
-    const shard = mesh(new THREE.OctahedronGeometry(0.06, 0), cM, 0, -0.18, -0.09, false);
-    shard.scale.y = 2;
-    fore.add(shard);
-    for (const k of [-1, 0, 1]) fore.add(taperedTube([V3(k * 0.06, -0.4, 0), V3(k * 0.07, -0.58, 0.05), V3(k * 0.05, -0.7, 0.16)], 0.035, 0.005, boneMat, 6));
-    a.add(fore);
+    const a = new THREE.Group();
+    a.position.set(s * 0.72, 1.28, 0.1);
+    a.add(part(EG.bruteArm, mat), part(EG.bruteClaw, cM));
     r.add(a); arms.push(a);
-    const l = new THREE.Group();                  // digitigrade leg: thigh forward, shin back, clawed foot
-    l.position.set(s * 0.28, 0.62, 0);
-    const thigh = limb(0.2, 0.33, 0.22, mat);
-    thigh.rotation.x = -0.5;
-    l.add(thigh);
-    const shin = limb(0.15, 0.32, 0.15, mat);
-    shin.position.set(0, -0.29, 0.16);
-    shin.rotation.x = 0.55;
-    l.add(shin);
-    l.add(mesh(new THREE.BoxGeometry(0.2, 0.08, 0.3), mat, 0, -0.58, 0.1));
+    const l = new THREE.Group();
+    l.position.set(s * 0.3, 0.6, 0);
+    l.add(part(EG.bruteLeg, mat));
     r.add(l); legs.push(l);
   }
-  if (elite) { mat.emissive.setHex(0x300000); addBloodAura(r, 1.0, 2.6); }
+  if (elite) bloodUp(mat, r, 1.0, 2.6);
   return { g, rig: r, mat, halo, arms, legs, eyes, hand: 0, baseEm: elite ? 0x300000 : 0 };
 }
 
-// Skitter: an eight-legged spider with a bulging marked abdomen, a cluster of eyes,
-// palps and two hooked pincers that snap shut when it pounces.
+// Darter: fast, dies in one hit. Spreads its hooks, then pounces.
 const SKITTER = { name: 'skitter', r: 0.42, range: 1.5, windup: 0.2, lungeSpeed: 12, lungeTime: 0.18, recover: 0.25, attack: 'pounce' };
 function buildSkitter(elite) {
-  const mat = skinMat('skitter', elite, 0.35, 0.35);
+  const mat = bodyMat(0x6a3a1e, elite);
   const gM = elite ? bloodGlowMat : emberMat, eM = elite ? bloodEyeMat : skitEyeMat, hM = elite ? bloodHaloMat : skitHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
-  const ceph = mesh(new THREE.IcosahedronGeometry(0.3, 1), mat, 0, 0.55, 0.18);   // head + thorax
-  ceph.scale.set(1.1, 0.6, 1.15);
-  r.add(ceph);
-  r.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 8), mat, 0, 0.6, -0.15)); // waist
-  const abd = new THREE.Group();
-  abd.position.set(0, 0.7, -0.48);
-  abd.rotation.x = -0.2;
-  r.add(abd);
-  const shell = mesh(new THREE.IcosahedronGeometry(0.42, 2), mat);
-  shell.scale.set(1, 0.85, 1.2);
-  abd.add(shell);
-  for (const [z, s] of [[0.12, 1], [-0.12, 0.8]]) {   // glowing hourglass marking on the back
-    const m = mesh(new THREE.OctahedronGeometry(0.09 * s, 0), gM, 0, 0.35, z, false);
-    m.scale.set(1.2, 0.3, 1.6);
-    abd.add(m);
-  }
-  const eyes = [];
-  for (const [x, y, s] of [[-0.065, 0.66, 0.055], [0.065, 0.66, 0.055], [-0.14, 0.63, 0.035], [0.14, 0.63, 0.035]])
-    eyes.push(makeEye(r, x, y, 0.5, s, eM, null, x < 0 ? -0.3 : 0.3));
-  const halo = makeHalo(hM, 0, 0.66, 0.55);
+  const body = part(EG.darterBody, mat, 0, 0.52, 0);
+  body.scale.set(1, 0.45, 1.5);
+  r.add(body);
+  r.add(part(EG.darterTail, mat, 0, 0.56, -0.55));
+  const stripe = part(EG.darterStripe, gM, 0, 0.72, -0.05);
+  stripe.scale.set(1, 0.3, 2.4); stripe.castShadow = false;
+  r.add(stripe);
+  const eyes = [slitEye(r, EG.darterEye, eM, 0, 0.6, 0.6)];
+  const halo = makeHalo(hM, 0, 0.6, 0.62);
   r.add(halo);
   const pincers = [];
   for (const s of [-1, 1]) {
-    const pc = new THREE.Group();                      // chelicera: thick base and a curved fang
-    pc.position.set(s * 0.09, 0.5, 0.42);
-    pc.add(mesh(new THREE.IcosahedronGeometry(0.07, 0), mat));
-    pc.add(taperedTube([V3(0, 0, 0), V3(s * 0.05, -0.04, 0.14), V3(-s * 0.05, -0.09, 0.28)], 0.04, 0.006, boneMat, 8));
+    const pc = new THREE.Group();
+    pc.position.set(s * 0.14, 0.46, 0.55);
+    pc.add(part(EG.darterHook, boneMat));
     r.add(pc); pincers.push(pc);
   }
   const legs = [];
-  for (const z of [0.32, 0.2, 0.08, -0.04]) for (const sx of [-1, 1]) {
-    const l = new THREE.Group();                       // long spider leg: up and out to the knee, then down
-    l.position.set(sx * 0.22, 0.55, z);
-    l.rotation.y = -sx * (z - 0.14) * 3;               // front legs reach forward, back legs reach back
-    const upper = limb(0.045, 0.55, 0.045, mat);
-    upper.rotation.z = sx * 2.3;
-    l.add(upper);
-    const lower = limb(0.035, 1.05, 0.035, mat);
-    lower.position.set(sx * 0.41, 0.37, 0);
-    lower.rotation.z = sx * 0.45;
-    l.add(lower);
+  for (const z of [0.25, -0.2]) for (const sx of [-1, 1]) {
+    const l = new THREE.Group();
+    l.position.set(sx * 0.26, 0.55, z);
+    const leg = part(EG.darterLeg, mat);
+    leg.rotation.z = sx * 0.85;               // splayed out to the side
+    l.add(leg);
     r.add(l); legs.push(l);
   }
-  if (elite) { mat.emissive.setHex(0x300000); addBloodAura(r, 0.65, 2.2); }
+  if (elite) bloodUp(mat, r, 0.6, 2.2);
   return { g, rig: r, mat, halo, arms: null, legs, eyes, pincers, baseEm: elite ? 0x300000 : 0 };
 }
 
-// Dusktoad: squat toad-like horror with glowing pustules, a wide toothy maw and bulging eyes.
-// It hops toward you, stops at a distance, gapes its jaw and lashes out its long tongue.
+// Gulper: hops in, stops at a distance, gapes its jaw and lashes out its long tongue.
 const DUSKTOAD = { name: 'dusktoad', r: 0.5, range: 3.0, reach: 3.7, windup: 0.6, lungeTime: 0.7, recover: 0.6, attack: 'tongue', lashOut: 0.22, lashHold: 0.38 };
 const pustuleMat = new THREE.MeshBasicMaterial({ color: 0x8aff30 });
-const toadBellyMat = new THREE.MeshStandardMaterial({ map: skin('toad'), color: 0xd8c8a0, roughness: 0.7, flatShading: true });
-const tongueMat = new THREE.MeshStandardMaterial({ color: 0xb03a58, roughness: 0.25, metalness: 0.05 });
-const tongueGeo = new THREE.CylinderGeometry(0.045, 0.06, 1, 8);
+const tongueMat = new THREE.MeshLambertMaterial({ color: 0xc04060 });
+const tongueGeo = new THREE.CylinderGeometry(0.045, 0.06, 1, 6);
 tongueGeo.rotateX(Math.PI / 2);
 tongueGeo.translate(0, 0, 0.5);
+const tongueTipGeo = new THREE.IcosahedronGeometry(0.1, 0);
 function buildDusktoad(elite) {
-  const mat = skinMat('toad', elite, 0.4, 0.1);
+  const mat = bodyMat(0x3e5a2a, elite);
   const gM = elite ? bloodGlowMat : pustuleMat, eM = elite ? bloodEyeMat : toadEyeMat, hM = elite ? bloodHaloMat : toadHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
-  const body = mesh(new THREE.IcosahedronGeometry(0.5, 1), mat, 0, 0.58, -0.05);
-  body.scale.set(1.25, 0.75, 1.1);
+  const body = part(EG.gulperBody, mat, 0, 0.62, 0);
+  body.scale.set(1.2, 0.8, 1.1);
   r.add(body);
-  const belly = mesh(new THREE.IcosahedronGeometry(0.36, 0), toadBellyMat, 0, 0.42, 0.18);
-  belly.scale.set(1.1, 0.7, 0.9);
-  r.add(belly);
-  const head = mesh(new THREE.DodecahedronGeometry(0.3, 0), mat, 0, 0.74, 0.4);
-  head.scale.set(1.4, 0.7, 1);
-  r.add(head);
-  const jaw = new THREE.Group();                       // lower jaw hinges open to let the tongue out
-  jaw.position.set(0, 0.58, 0.38);
+  const sac = part(EG.gulperSac, gM, 0, 1.02, -0.2);
+  sac.castShadow = false;
+  r.add(sac);
+  const jaw = new THREE.Group();                    // lower jaw hinges open to let the tongue out
+  jaw.position.set(0, 0.5, 0.32);
+  jaw.add(part(EG.gulperJaw, mat));
   r.add(jaw);
-  jaw.add(mesh(new THREE.BoxGeometry(0.62, 0.08, 0.3), mat, 0, -0.03, 0.14));
-  for (const x of [-0.18, 0.18]) jaw.add(mesh(new THREE.ConeGeometry(0.035, 0.11, 4), boneMat, x, 0.05, 0.26));   // two fangs
   const tongue = new THREE.Group();
   tongue.position.set(0, 0.6, 0.5);
   tongue.visible = false;
   r.add(tongue);
   const tongueBody = new THREE.Mesh(tongueGeo, tongueMat);
-  const tongueTip = mesh(new THREE.SphereGeometry(0.1, 10, 8), tongueMat, 0, 0, 0, false);
-  tongueTip.scale.set(1.2, 0.7, 1);
+  const tongueTip = new THREE.Mesh(tongueTipGeo, tongueMat);
   tongue.add(tongueBody, tongueTip);
-  const eyes = [];
-  for (const s of [-1, 1]) {                           // bulging eye sockets
-    r.add(mesh(new THREE.SphereGeometry(0.1, 8, 6), mat, s * 0.22, 0.9, 0.42));
-    eyes.push(makeEye(r, s * 0.22, 0.91, 0.5, 0.085, eM, mat, s * 0.3));
-  }
-  const halo = makeHalo(hM, 0, 0.92, 0.54);
+  const eyes = [-1, 1].map(s => slitEye(r, EG.gulperEye, eM, s * 0.25, 0.98, 0.32));
+  const halo = makeHalo(hM, 0, 0.98, 0.4);
   r.add(halo);
-  const rnd = Math.random;
-  for (let k = 0; k < 4; k++) {                        // glowing pustules
-    const pu = mesh(new THREE.SphereGeometry(0.07 + rnd() * 0.03, 6, 5), gM, (k % 2 ? 1 : -1) * (0.15 + rnd() * 0.15), 0.86 + rnd() * 0.06, -0.3 + Math.floor(k / 2) * 0.3, false);
-    r.add(pu);
-  }
   const arms = [], legs = [];
   for (const s of [-1, 1]) {
-    const a = new THREE.Group();                       // front legs (animated like arms)
-    a.position.set(s * 0.42, 0.6, 0.3);
-    a.add(limb(0.12, 0.58, 0.12, mat));
+    const a = new THREE.Group();                    // front legs (animated like arms)
+    a.position.set(s * 0.45, 0.56, 0.32);
+    a.add(part(EG.gulperArm, mat));
     r.add(a); arms.push(a);
-    const l = new THREE.Group();                       // big hind legs
-    l.position.set(s * 0.48, 0.55, -0.3);
-    const thigh = mesh(new THREE.IcosahedronGeometry(0.2, 0), mat, 0, -0.1, 0);
-    thigh.scale.set(0.9, 1.3, 1.1);
-    l.add(thigh);
-    l.add(limb(0.1, 0.42, 0.1, mat));
-    l.add(mesh(new THREE.BoxGeometry(0.18, 0.06, 0.32), mat, 0, -0.52, 0.06));
+    const l = new THREE.Group();                    // big hind legs
+    l.position.set(s * 0.52, 0.42, -0.3);
+    const leg = part(EG.gulperLeg, mat, 0, -0.12, 0);
+    leg.scale.set(0.9, 1.25, 1.25);
+    l.add(leg);
     r.add(l); legs.push(l);
   }
-  if (elite) { mat.emissive.setHex(0x300000); addBloodAura(r, 0.6, 2.4); }
+  if (elite) bloodUp(mat, r, 0.6, 2.4);
   return { g, rig: r, mat, halo, arms, legs, eyes, jaw, tongue, tongueBody, tongueTip, lashLen: 0, baseEm: elite ? 0x300000 : 0 };
 }
 
@@ -1324,12 +1151,16 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 // RMB: hold for ranged mode, release to hurl a bolt; LMB while aiming throws too.
 let lmbHeld = 0, lmbUsed = false;
 addEventListener('mousedown', e => {
-  if (state !== 'play') { if (e.button === 0) handlePress(); return; }
+  if (state !== 'play') {
+    if (e.target.closest && e.target.closest('.loglink')) return;   // opening the log isn't a restart
+    if (e.button === 0) handlePress();
+    return;
+  }
   if (e.button === 0) {
     mouseDown = true; lmbHeld = 0; lmbUsed = false;
     if (player.aiming) { throwBolt(); lmbUsed = true; }
     if (player.blocking) lmbUsed = true;          // no attacks from behind a raised shield
-  } else if (e.button === 2) rmbDown = true;
+  } else if (e.button === 2) { rmbDown = true; if (comboMode === 'bomb') comboBomb(); }
 });
 addEventListener('mouseup', e => {
   if (e.button === 0) {
@@ -1385,8 +1216,8 @@ const WEAPONS = {
     lines: ['Longest sword reach', 'Hits a little harder', 'Each hit you take breaks off a bigger piece of blade'] },
   short: { key: 'short', name: 'Short Sword', kind: 'sword', minLen: 0.25, maxLen: 1.2, width: 0.85, impact: 0.85, loss: 14, tip: 0.1,
     lines: ['Short reach', 'Hits a little softer', 'Each hit you take breaks off only a small piece'] },
-  mace: { key: 'mace', name: 'Mace', kind: 'mace', minLen: 0.7, maxLen: 0.9, impact: 1.6, minImpact: 0.7, loss: 14, tip: 0.3,
-    lines: ['Heaviest hits and knockback', 'Loses spikes and power with every hit it takes', 'Medium reach'] },
+  mace: { key: 'mace', name: 'Mace', kind: 'mace', minLen: 0.7, maxLen: 0.9, impact: 2.2, minImpact: 1.0, loss: 14, tip: 0.3,
+    lines: ['Crushing hits: a gulper in one, a brute in two', 'Huge knockback and a ground-shaking thud', 'Loses spikes and power with every hit it takes', 'Medium reach'] },
   whip: { key: 'whip', name: 'Whip', kind: 'whip', chunks: 10, chunkLen: 0.44, impact: 0.55, loss: 10, tip: 0.05,
     lines: ['Longest reach by far', 'Weakest hits', '10 links: each hit breaks one, each heal adds one'] },
 };
@@ -1828,7 +1659,7 @@ flagG.add(safeDome);
 let round = 0, roundStart = 0, safe = null, rs = null, stats = null;
 function newStats() {
   return { rounds: [], attacks: 0, firstAttack: null, lastAttack: null, shieldUses: 0, shieldHits: 0, glassBreaks: 0, maxObscure: 0,
-    slams: 0, arrows: 0, arrowsStreak: 0, maxArrowsStreak: 0 };
+    slams: 0, arrows: 0, arrowsStreak: 0, maxArrowsStreak: 0, bombs: 0, bombKills: 0, biggestBomb: 0 };
 }
 function noteAttack() {
   stats.attacks++;
@@ -1846,7 +1677,7 @@ function placeFlag() {
 }
 function beginRound() {
   round++;
-  rs = { n: round, weapon: weapon.name, shield: shieldDef.name, time: null, shieldUses: 0, shieldHits: 0, obscure: 0 };
+  rs = { n: round, weapon: weapon.name, shield: shieldDef.name, combo: COMBOS[comboMode].name, time: null, shieldUses: 0, shieldHits: 0, obscure: 0 };
   stats.rounds.push(rs);
   roundStart = elapsed;
   const np = Math.min(round - 1, PHASES.length - 1);   // new enemy kinds arrive round by round
@@ -1898,7 +1729,13 @@ function updateFlagVisual() {
 }
 
 // ---- Round screen: pick a weapon and a shield ----
-const pick = { weapon: WEAPONS.long, shield: SHIELDS.round };
+// ---- Combo power: how your kill streak is spent ----
+const COMBOS = {
+  bolts: { key: 'bolts', name: 'Lightning Bolts', lines: ['Each kill in a row stores a bolt in your quiver', 'Hold right mouse to aim, release to throw one', 'Every bolt kills whatever it hits'] },
+  bomb: { key: 'bomb', name: 'Combo Bomb', lines: ['Your kill streak floats as a big number over your head', 'Press right mouse to detonate all of it at once', 'The bigger the number, the wider the blast'] },
+};
+let comboMode = 'bolts';
+const pick = { weapon: WEAPONS.long, shield: SHIELDS.round, combo: COMBOS.bolts };
 let secretClicks = [];
 function weaponIcon(key) {
   const red = '#ff3030', dark = '#4a3a30', gold = '#9a7a48';
@@ -1921,6 +1758,14 @@ function shieldIcon(key) {
   if (key === 'round') return `<svg viewBox="-40 -40 80 80" width="70" height="70"><circle r="26" fill="#3a2a22" stroke="#9a7a48" stroke-width="3"/><circle r="21" fill="#170b0d"/><circle r="3" fill="#f0e2c8"/><circle cx="8" cy="-7" r="2.5" fill="#ff5a46"/></svg>`;
   return `<svg viewBox="-40 -40 80 80" width="70" height="70"><polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="rgba(150,230,255,0.25)" stroke="#bff4ff" stroke-width="2"/>${map}</svg>`;
 }
+function comboIcon(key) {
+  if (key === 'bolts') {
+    const bolt = x => `<g transform="translate(${x} 0)"><rect x="-2" y="8" width="4" height="34" fill="#f0c030"/><rect x="-7" y="6" width="14" height="4" fill="#f0c030"/><rect x="-7" y="40" width="14" height="4" fill="#f0c030"/></g>`;
+    return `<svg viewBox="0 0 160 50" width="150" height="48"><rect x="52" y="14" width="56" height="34" rx="6" fill="#4a3424"/>${bolt(64)}${bolt(80)}${bolt(96)}</svg>`;
+  }
+  return `<svg viewBox="0 0 160 50" width="150" height="48"><circle cx="80" cy="27" r="17" fill="none" stroke="#ff7a30" stroke-width="2" opacity="0.5"/><circle cx="80" cy="27" r="23" fill="none" stroke="#ff7a30" stroke-width="2" opacity="0.3"/>` +
+    `<text x="80" y="36" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-weight="700" font-size="26" fill="#ffd23a" stroke="#5a1a00" stroke-width="1.5">12</text></svg>`;
+}
 function card(kind, key, name, icon, lines, sel) {
   return `<div class="card${sel ? ' sel' : ''}" data-kind="${kind}" data-key="${key}"><div class="icon">${icon}</div><h3>${name}</h3><ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul></div>`;
 }
@@ -1936,6 +1781,7 @@ function showSelection() {
     `<p class="hint">Reach the flag hidden in the fog, round after round. What you pick now stays with you until you fall.</p>` +
     `<div class="plabel">Weapon</div><div class="prow">` + Object.values(WEAPONS).map(w => card('weapon', w.key, w.name, weaponIcon(w.key), w.lines, w === pick.weapon)).join('') + `</div>` +
     `<div class="plabel">Shield</div><div class="prow">` + Object.values(SHIELDS).map(s => card('shield', s.key, s.name, shieldIcon(s.key), s.lines, s === pick.shield)).join('') + `</div>` +
+    `<div class="plabel">Combo power</div><div class="prow">` + Object.values(COMBOS).map(c => card('combo', c.key, c.name, comboIcon(c.key), c.lines, c === pick.combo)).join('') + `</div>` +
     `<button class="begin" type="button">Begin</button>` +
     `<div class="secret" hidden><b>Hidden settings</b><label>Glass shield rebuild time <input type="number" min="0.5" max="60" step="0.5" value="${settings.glassRebuild}"> seconds</label><button class="save" type="button">Save</button></div></div>`;
   showOverlay(html);
@@ -1943,7 +1789,7 @@ function showSelection() {
   const ov = hud.overlay;
   ov.querySelectorAll('.card').forEach(el => el.addEventListener('click', () => {
     const k = el.dataset.key;
-    if (el.dataset.kind === 'weapon') pick.weapon = WEAPONS[k]; else pick.shield = SHIELDS[k];
+    if (el.dataset.kind === 'weapon') pick.weapon = WEAPONS[k]; else if (el.dataset.kind === 'combo') pick.combo = COMBOS[k]; else pick.shield = SHIELDS[k];
     ov.querySelectorAll(`.card[data-kind="${el.dataset.kind}"]`).forEach(c => c.classList.toggle('sel', c === el));
   }));
   // secret: five quick clicks on any weapon picture open the hidden settings
@@ -1960,6 +1806,7 @@ function showSelection() {
   });
   ov.querySelector('.begin').addEventListener('click', () => {
     weapon = pick.weapon;
+    comboMode = pick.combo.key;
     equip();
     hideOverlay();
     state = 'play';
@@ -2000,8 +1847,12 @@ function saveRunToLog() {
     avgSecBetweenAttacks: s.attacks > 1 ? r2((s.lastAttack - s.firstAttack) / (s.attacks - 1)) : null,
     attacks: s.attacks,
     groundSlams: s.slams,
+    comboPower: COMBOS[comboMode].name,
     boltsThrown: s.arrows,
     maxBoltsBetweenComboResets: s.maxArrowsStreak,
+    comboBombs: s.bombs,
+    biggestComboBomb: s.biggestBomb,
+    comboBombKills: s.bombKills,
     shieldRaises: s.shieldUses,
     shieldHits: s.shieldHits,
     worstMapLossPct: Math.round(s.maxObscure * 100),
@@ -2029,7 +1880,9 @@ function showDeathScreen() {
     ['Survived', fmtTime(elapsed)], ['Rounds survived', done.length],
     ['Enemies killed', kills], ['Max combo', bestCombo],
     ['Avg. time between attacks', avg], ['Ground slams', s.slams],
-    ['Bolts thrown', s.arrows], ['Most bolts between combo resets', s.maxArrowsStreak],
+    ['Combo power', COMBOS[comboMode].name],
+    ...(comboMode === 'bomb' ? [['Combo bombs set off', s.bombs], ['Biggest bomb', s.biggestBomb], ['Kills by combo bombs', s.bombKills]]
+      : [['Bolts thrown', s.arrows], ['Most bolts between combo resets', s.maxArrowsStreak]]),
     ['Times the shield was raised', s.shieldUses], ['Hits taken on the shield', s.shieldHits],
     ['Worst map loss', pct(s.maxObscure)], ['Times the glass shield shattered', s.glassBreaks],
   ];
@@ -2039,9 +1892,11 @@ function showDeathScreen() {
     '<div class="death"><h1>YOUR WEAPON IS GONE</h1>' +
     '<div class="stats">' + rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('') + '</div>' +
     '<table><tr><th>Round</th><th>Weapon</th><th>Shield</th><th>Shield raised</th><th>Shield hits</th><th>Map lost</th><th>Time to flag</th></tr>' + table + '</table>' +
-    `<p class="logged">${saved ? 'This run was saved to the research log. Press L to open it.' : 'This browser blocked saving to the research log.'}</p>` +
-    '<p class="go">Click or press R to try again</p></div>'
+    `<p class="logged">${saved ? 'This run was saved to the research log.' : 'This browser blocked saving to the research log.'}</p>` +
+    '<a class="loglink" href="log.html" target="_blank" rel="noopener">Open the research log &rarr;</a>' +
+    '<p class="go">Click anywhere else or press R to try again &middot; L opens the log</p></div>'
   );
+  hud.overlay.classList.add('interactive');      // so the log button can be clicked
 }
 
 // ================= State =================
@@ -2244,6 +2099,86 @@ function throwBolt() {
   shake = Math.max(shake, 0.06);
   burst(_bs.x, _bs.y, _bs.z, 0xffd23a, 5, 2);
 }
+// ---- Combo Bomb: the whole streak goes off at once around you ----
+// Radius grows with the counter: 1 kill = 3.4 m, 10 = 11.5 m, capped at 16 m.
+const BOMB_R0 = 2.5, BOMB_PER = 0.9, BOMB_MAX = 16;
+const bombRadius = n => Math.min(BOMB_MAX, BOMB_R0 + n * BOMB_PER);
+let bombPop = 0, bombN = 0;
+function comboBomb() {
+  const p = player;
+  if (state !== 'play' || p.boltCd > 0) return;
+  if (combo <= 0) { burst(p.x, 2.7, p.z, 0x6a6050, 6, 2); p.boltCd = 0.3; return; }   // nothing stored yet
+  const n = combo, R = bombRadius(n);
+  combo = 0;
+  p.boltCd = 0.5;
+  swingId++;
+  noteAttack();
+  stats.bombs++;
+  stats.biggestBomb = Math.max(stats.biggestBomb, n);
+  let killed = 0;
+  for (const e of enemies) {
+    if (e.state === 'dying' || e.state === 'spawn') continue;
+    if (Math.hypot(e.x - p.x, e.z - p.z) - e.r <= R) {
+      hitEnemy(e, true);                       // the blast kills, but (like bolts) doesn't add to the combo
+      const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
+      e.vx = dx / d * 16; e.vz = dz / d * 16;
+      killed++;
+    }
+  }
+  stats.bombKills += killed;
+  const mk = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(shockGeo, mk(0xffb030)), disc = new THREE.Mesh(shockDiscGeo, mk(0xff5010));
+  ring.position.set(p.x, 0.06, p.z); disc.position.set(p.x, 0.04, p.z);
+  scene.add(ring, disc);
+  shocks.push({ ring, disc, R, life: 0.55, max: 0.55 });
+  burst(p.x, 2.7, p.z, 0xffd23a, 20 + Math.min(40, n * 3), 6 + R * 0.4);
+  burst(p.x, 0.3, p.z, 0xff7a30, 16 + Math.min(30, n * 2), 4 + R * 0.5);
+  shake = Math.max(shake, Math.min(0.9, 0.3 + n * 0.05));
+  hitStop = 0.12; fovKick = 6;
+  bombPop = 1; bombN = n;          // the number swells and fades as it goes off
+}
+// The counter: a big number floating over your head (only with the Combo Bomb)
+const counterCanvas = document.createElement('canvas');
+counterCanvas.width = 256; counterCanvas.height = 128;
+const counterTex = new THREE.CanvasTexture(counterCanvas);
+const counterSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: counterTex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+counterSprite.renderOrder = 10;
+counterSprite.visible = false;
+scene.add(counterSprite);
+// and a faint ring on the ground showing how far the blast would reach right now
+const bombPreview = new THREE.Mesh(shockGeo, new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+bombPreview.visible = false;
+scene.add(bombPreview);
+let counterShown = -1;
+function updateComboCounter(dt) {
+  const p = player, on = comboMode === 'bomb' && state !== 'over' && (combo > 0 || bombPop > 0);
+  bombPop = Math.max(0, bombPop - dt * 2.5);
+  counterSprite.visible = on;
+  bombPreview.visible = comboMode === 'bomb' && combo > 0 && state === 'play';
+  if (!on) return;
+  const n = combo > 0 ? combo : bombN;
+  if (n !== counterShown) {
+    counterShown = n;
+    const g = counterCanvas.getContext('2d'), heat = Math.min(1, n / 15);
+    g.clearRect(0, 0, 256, 128);
+    g.font = '900 104px Cinzel, Georgia, serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 10; g.strokeStyle = 'rgba(40,6,0,0.9)';
+    g.fillStyle = `rgb(255,${Math.round(220 - 150 * heat)},${Math.round(70 - 50 * heat)})`;   // gold, heating to red
+    const txt = String(n);
+    g.strokeText(txt, 128, 68); g.fillText(txt, 128, 68);
+    counterTex.needsUpdate = true;
+  }
+  const s = (0.9 + Math.min(1.3, n * 0.07)) * (1 + bombPop * 0.8);
+  counterSprite.scale.set(s * 2, s, 1);
+  counterSprite.position.set(p.x, p.y + 2.6 + s * 0.3, p.z);
+  counterSprite.material.opacity = combo > 0 ? 1 : bombPop;
+  if (bombPreview.visible) {
+    bombPreview.position.set(p.x, 0.05, p.z);
+    bombPreview.scale.setScalar(bombRadius(n));
+    bombPreview.material.opacity = 0.12 + Math.sin(t * 4) * 0.04;
+  }
+}
 function segDist3(c, a, b) {
   const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, l2 = abx * abx + aby * aby + abz * abz;
   const k = l2 ? clamp(((c.x - a.x) * abx + (c.y - a.y) * aby + (c.z - a.z) * abz) / l2, 0, 1) : 0;
@@ -2396,7 +2331,6 @@ function spawnEnemy() {
   const elite = Math.random() < ELITE_CHANCE + lowHp * 0.35;
   const parts = T === SKITTER ? buildSkitter(elite) : T === DUSKTOAD ? buildDusktoad(elite) : buildHusk(elite);
   trimShadows(parts.g, 0.2);
-  mergeStatic(parts);
   enemyFog(parts.g);
   const { x, z } = spawnPoint();
   parts.elite = elite;
@@ -2433,11 +2367,21 @@ function hitEnemy(e, byBolt = false, mult = 1) {
   e.flash = 0.1;
   e.hurtT = 0.3;
   const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
-  const kb = weapon.kind === 'mace' ? 13 : 9;    // the mace knocks enemies back harder
+  const heavyHit = weapon.kind === 'mace' && !byBolt;
+  const kb = heavyHit ? 18 : 9;                  // the mace sends enemies flying
   e.vx = (dx / d) * kb; e.vz = (dz / d) * kb;
-  shake = Math.max(shake, weapon.kind === 'mace' ? 0.24 : 0.15);
-  fovKick = 2.5;
-  burst(e.x, 0.9, e.z, 0xff3b3b, 8, 4);
+  shake = Math.max(shake, heavyHit ? 0.42 : 0.15);
+  fovKick = heavyHit ? 4.5 : 2.5;
+  burst(e.x, 0.9, e.z, 0xff3b3b, heavyHit ? 16 : 8, heavyHit ? 6 : 4);
+  if (heavyHit) {
+    // a ground-shaking thud: dust kicked up and a small shock ring where it lands
+    burst(e.x, 0.15, e.z, 0x5a4a44, 14, 6);
+    const ring = new THREE.Mesh(shockGeo, new THREE.MeshBasicMaterial({ color: 0xff8050, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const disc = new THREE.Mesh(shockDiscGeo, new THREE.MeshBasicMaterial({ color: 0x802010, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    ring.position.set(e.x, 0.05, e.z); disc.position.set(e.x, 0.03, e.z);
+    scene.add(ring, disc);
+    shocks.push({ ring, disc, R: 1.6, life: 0.25, max: 0.25 });
+  }
   if (e.hp <= 0.5) {
     setState(e, 'dying');
     kills++;
@@ -2445,10 +2389,10 @@ function hitEnemy(e, byBolt = false, mult = 1) {
       combo++;
       bestCombo = Math.max(bestCombo, combo);
     }
-    hitStop = 0.09;
+    hitStop = heavyHit ? 0.16 : 0.09;
     e.vx *= 1.4; e.vz *= 1.4;
   } else {
-    hitStop = 0.05;
+    hitStop = heavyHit ? 0.12 : 0.05;
     setState(e, 'recover');
   }
 }
@@ -2596,7 +2540,7 @@ function update(dt) {
     if (lmbHeld >= HOLD_TIME && !p.heavy && !p.swinging && !p.aiming && !p.blocking) { heavy(); lmbUsed = true; }
   }
   // Ranged mode while RMB is held
-  p.aiming = rmbDown && !p.heavy && !p.swinging && !p.blocking;
+  p.aiming = rmbDown && comboMode === 'bolts' && !p.heavy && !p.swinging && !p.blocking;
   p.aimBlend = lerp(p.aimBlend, p.aiming ? 1 : 0, Math.min(1, dt * 10));
   p.boltCd = Math.max(0, p.boltCd - dt);
   p.throwT = Math.max(0, p.throwT - dt);
@@ -2961,7 +2905,9 @@ function render() {
   torso.scale.y = 1 + Math.sin(t * 2.2) * 0.012;
   torso.rotation.y = twist;
   head.rotation.x = p.hurtAnim * 0.3;
+  quiver.visible = comboMode === 'bolts';      // the Combo Bomb shows its count over your head instead
   updateQuiver(combo || 0);
+  updateComboCounter(frameDt);
   plumeSegs.forEach(s => { s.g.rotation.x = s.a; s.g.rotation.y = s.z; });
 
   // Hurt flash on armor while invulnerable
@@ -3185,7 +3131,7 @@ function controlsHTML() {
     row('<span class="wasd"><kbd class="w">W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>', 'Move') +
     row(mouseSvg('look'), 'Turn the camera') +
     row(mouseSvg('left'), 'Tap to swing &middot; hold to charge a 360&deg; spin, release to unleash<br><span class="sub">Hold in mid-air: ground slam</span>') +
-    row(mouseSvg('right'), 'Hold to aim, release to hurl a lightning bolt<br><span class="sub">Each bolt spends one combo bolt from your quiver</span>') +
+    row(mouseSvg('right'), 'Lightning Bolts: hold to aim, release to hurl a bolt<br><span class="sub">Combo Bomb: press to blast your whole kill streak at once</span>') +
     row('<kbd class="wide">Shift</kbd>', 'Hold to raise your shield<br><span class="sub">Blocks attacks from the front. The map on its face shows nearby enemies and the way to the flag</span>') +
     row('<kbd class="wide">Space</kbd>', 'Jump') +
     row('<kbd>Esc</kbd>', 'Pause') +
