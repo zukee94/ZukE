@@ -1839,10 +1839,10 @@ let comboMode = 'bolts';
 // speed: movement; count: how many can be out at once; spawn: time between arrivals;
 // windup / recover: time to start a strike and to recover from one; aggro: the final charge
 const DIFFS = {
-  easy: { key: 'easy', name: 'Easy', level: 1, speed: 0.75, count: 0.6, spawn: 1.5, windup: 1.5, recover: 1.6, aggro: 0.85, lines: ['Slower enemies', 'Fewer of them', 'Long warning before each strike'] },
-  normal: { key: 'normal', name: 'Normal', level: 2, speed: 1, count: 1, spawn: 1, windup: 1, recover: 1, aggro: 1, lines: ['The tide as intended'] },
-  hard: { key: 'hard', name: 'Hard', level: 3, speed: 1.2, count: 1.4, spawn: 0.75, windup: 0.75, recover: 0.65, aggro: 1.25, lines: ['Faster enemies', 'More of them', 'Quick, relentless strikes'] },
-  nightmare: { key: 'nightmare', name: 'Nightmare', level: 4, speed: 1.4, count: 1.8, spawn: 0.55, windup: 0.6, recover: 0.4, aggro: 1.5, lines: ['Fastest enemies', 'Swarms of them', 'Almost no warning'] },
+  easy: { key: 'easy', name: 'Easy', level: 1, speed: 0.75, count: 0.6, spawn: 1.5, windup: 1.5, recover: 1.6, aggro: 0.85, hp: 0.75, dmg: 0.7, lines: ['Slower enemies', 'Fewer of them', 'Long warning before each strike'] },
+  normal: { key: 'normal', name: 'Normal', level: 2, speed: 1, count: 1, spawn: 1, windup: 1, recover: 1, aggro: 1, hp: 1, dmg: 1, lines: ['The tide as intended'] },
+  hard: { key: 'hard', name: 'Hard', level: 3, speed: 1.2, count: 1.4, spawn: 0.75, windup: 0.75, recover: 0.65, aggro: 1.25, hp: 1.35, dmg: 1.3, lines: ['Faster enemies', 'More of them', 'Quick, relentless strikes'] },
+  nightmare: { key: 'nightmare', name: 'Nightmare', level: 4, speed: 1.4, count: 1.8, spawn: 0.55, windup: 0.6, recover: 0.4, aggro: 1.5, hp: 1.7, dmg: 1.6, lines: ['Fastest enemies', 'Swarms of them', 'Almost no warning'] },
 };
 let diff = DIFFS.normal;
 const pick = { weapon: WEAPONS.long, shield: SHIELDS.round, combo: COMBOS.bolts, diff: DIFFS.normal };
@@ -1924,23 +1924,23 @@ function diffIcon(d) {
 const DETAIL = {
   diff: {
     easy: { tag: 'A gentler tide', blurb: 'For learning the weapons and the map without being swarmed.',
-      pros: ['Enemies move 25% slower', 'About 40% fewer of them at once', 'Half again as long to see each strike coming', 'Long pauses between strikes'], cons: [] },
+      pros: ['Enemies move 25% slower', 'About 40% fewer of them at once', 'Enemies have 25% less health', 'Hits you take break off 30% less', 'Half again as long to see each strike coming', 'Long pauses between strikes'], cons: [] },
     normal: { tag: 'The tide as intended', blurb: 'The game as it was designed: the tide speeds up and thickens the longer you survive.',
       pros: ['Standard speed, numbers and timing'], cons: [] },
     hard: { tag: 'Faster, thicker, meaner', blurb: 'Enemies close in quicker, in bigger packs, and strike with less warning.',
-      pros: [], cons: ['Enemies move 20% faster', '40% more of them at once', 'A quarter less warning before each strike', 'Short pauses between strikes'] },
+      pros: [], cons: ['Enemies move 20% faster', '40% more of them at once', 'Enemies have 35% more health', 'Hits you take break off 30% more', 'A quarter less warning before each strike', 'Short pauses between strikes'] },
     nightmare: { tag: 'No mercy', blurb: 'A swarm that never lets up. Every mistake costs a piece of your weapon.',
-      pros: [], cons: ['Enemies move 40% faster', 'Almost twice as many at once', 'Barely any warning before a strike', 'Almost no pause between strikes'] },
+      pros: [], cons: ['Enemies move 40% faster', 'Almost twice as many at once', 'Enemies have 70% more health', 'Hits you take break off 60% more (the whip loses 2 links)', 'Barely any warning before a strike', 'Almost no pause between strikes'] },
   },
   weapon: {
     long: { tag: 'Reach over power', blurb: 'A long blade that keeps the tide at arm\'s length. Every hit you take shortens it.',
-      pros: ['Longest sword reach', 'Strikes enemies before they reach you'], cons: ['Softer hits: darter in 2, gulper in 3, brute in 4', 'Each hit you take breaks off a piece of the blade'] },
+      pros: ['Longest sword reach', 'Strikes enemies before they reach you'], cons: ['Softer hits: {hits}', 'Each hit you take breaks off a piece of the blade'] },
     short: { tag: 'Power over reach', blurb: 'A short, heavy blade for fighting up close. Every hit you take shortens it.',
-      pros: ['Hard hits: darter in 1, gulper in 2, brute in 3', 'Each hit you take breaks off only a small piece'], cons: ['Short reach: you have to get in close'] },
+      pros: ['Hard hits: {hits}', 'Each hit you take breaks off only a small piece'], cons: ['Short reach: you have to get in close'] },
     mace: { tag: 'Crushing weight', blurb: 'Every blow lands with a ground-shaking thud, but each hit you take knocks a spike off.',
-      pros: ['Crushing hits: darter and gulper in 1, brute in 2', 'Huge knockback and a ground-shaking thud'], cons: ['Loses spikes and power with every hit you take', 'Medium reach'] },
+      pros: ['Crushing hits: {hits}', 'Huge knockback and a ground-shaking thud'], cons: ['Loses spikes and power with every hit you take', 'Medium reach'] },
     whip: { tag: 'Reach for days', blurb: 'Ten glowing links: your health is exactly how many are left.',
-      pros: ['Longest reach by far', 'Your health is easy to read: 10 links', 'Each heal adds a whole link back'], cons: ['Weakest hits: darter in 2, gulper in 4, brute in 6', 'Each hit you take breaks a link'] },
+      pros: ['Longest reach by far', 'Your health is easy to read: 10 links', 'Each heal adds a whole link back'], cons: ['Weakest hits: {hits}', 'Each hit you take breaks a link'] },
   },
   shield: {
     tower: { tag: 'A wall with a big map', blurb: 'A tall shield with a wide map on its face, slow to bring to bear.',
@@ -1984,9 +1984,14 @@ function buildBar() {
   }).join('<span class="arrow">&rsaquo;</span>') +
     `<span class="arrow">&rsaquo;</span><button type="button" class="chip ${selStep >= STEPS.length ? 'cur' : 'todo'}" data-step="${STEPS.length}" disabled><span class="cn">5. Confirm</span><span class="cv">Controls</span></button></div>`;
 }
+// Hits a weapon needs to kill each enemy at full strength, on the difficulty already picked
+function hitsText(w) {
+  const n = T => Math.ceil((100 * pick.diff.hp - 0.5) / (w.impact * T.taken * 100));
+  return `darter in ${n(SKITTER)}, gulper in ${n(DUSKTOAD)}, brute in ${n(HUSK)} (on ${pick.diff.name})`;
+}
 function detailHTML(st, v) {
   const d = DETAIL[st.kind][v.key];
-  const li = (arr, cls) => arr.map(x => `<li class="${cls}">${x}</li>`).join('');
+  const li = (arr, cls) => arr.map(x => `<li class="${cls}">${x.replace('{hits}', hitsText(v))}</li>`).join('');
   return `<div class="big">${st.icon(v)}</div><h3>${v.name}</h3><p class="tag">${d.tag}</p><p class="blurb">${d.blurb}</p>` +
     (d.pros.length ? `<div class="pc"><b>Pros</b><ul>${li(d.pros, 'pro')}</ul></div>` : '') +
     (d.cons.length ? `<div class="pc"><b>Cons</b><ul>${li(d.cons, 'con')}</ul></div>` : '') +
@@ -2664,7 +2669,7 @@ function spawnEnemy() {
   enemies.push(Object.assign(parts, {
     T, x, z, vx: 0, vz: 0, r: T.r, yaw: Math.atan2(player.x - x, player.z - z),
     speed: T === SKITTER ? base * 1.7 : T === DUSKTOAD ? base * 1.2 : base + Math.random() * 0.6,
-    hp: 100, hitBy: -1, flash: 0, hurtT: 0, phase: Math.random() * 6,   // every enemy has 100% health; blood versions are no tougher
+    hp: 100 * diff.hp, hitBy: -1, flash: 0, hurtT: 0, phase: Math.random() * 6,   // health is set by the difficulty; blood versions are no tougher
     state: 'spawn', stateT: 0, lx: 0, lz: 0, hitDone: false, dead: false,
   }));
   burst(x, 0.1, z, 0x3a3540, 12, 3);
@@ -2735,7 +2740,9 @@ function damagePlayer(e) {
     if ((dx * f.x + dz * f.z) / d > 0.34) { shieldHit(e); return; }
   }
   const before = p.dispLen;
-  p.hp = Math.max(0, p.hp - weapon.loss);   // same % for every weapon (the whip loses exactly one link)
+  // the difficulty sets how much each hit breaks off; the whip always loses whole links (one, or two on Nightmare)
+  const loss = weapon.kind === 'whip' ? weapon.loss * Math.max(1, Math.round(diff.dmg)) : weapon.loss * diff.dmg;
+  p.hp = Math.max(0, p.hp - loss);
   p.inv = 0.8;
   p.hurtAnim = 1;
   hurtT = 1;
