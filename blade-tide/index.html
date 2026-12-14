@@ -214,6 +214,24 @@ const scene = new THREE.Scene();
 const HORIZON = new THREE.Color(0x40262a);
 scene.background = HORIZON.clone();
 const FOG_NEAR = 9, FOG_FAR = 32;
+// Enemies cut through the fog: it thickens on them at only 55% of the rate it does on the
+// scenery, so their bodies (not just their eyes) read from far off. They fade out fully at
+// ENEMY_FOG_FAR, and they spawn out there, so they still never pop into view.
+const ENEMY_FOG = 0.55, ENEMY_FOG_FAR = FOG_FAR / ENEMY_FOG;
+function enemyFog(root) {
+  root.traverse(o => {
+    const m = o.material;
+    if (!o.isMesh || !m || Array.isArray(m) || m.userData.enemyFog || !m.fog) return;
+    m.userData.enemyFog = true;
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => {
+      if (prev) prev(sh, r);
+      sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_FOG\n  fogDepth *= ' + ENEMY_FOG.toFixed(2) + ';\n#endif');
+    };
+    m.customProgramCacheKey = () => 'enemyFog';
+    m.needsUpdate = true;
+  });
+}
 scene.fog = new THREE.Fog(HORIZON, FOG_NEAR, FOG_FAR);   // clear around you, thickening with distance
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 220);
 addEventListener('resize', () => {
@@ -2379,6 +2397,7 @@ function spawnEnemy() {
   const parts = T === SKITTER ? buildSkitter(elite) : T === DUSKTOAD ? buildDusktoad(elite) : buildHusk(elite);
   trimShadows(parts.g, 0.2);
   mergeStatic(parts);
+  enemyFog(parts.g);
   const { x, z } = spawnPoint();
   parts.elite = elite;
   scene.add(parts.g);
@@ -2398,7 +2417,7 @@ function spawnPoint() {
   const f = fwd(camYaw), heading = Math.atan2(f.z, f.x);
   const ahead = Math.random() < 0.6;
   const a = ahead ? heading + (Math.random() - 0.5) * 2.4 : Math.random() * Math.PI * 2;
-  const d = FOG_FAR - 2 + Math.random() * 8;     // out in the thick of the fog, so they never pop into view
+  const d = ENEMY_FOG_FAR - 8 + Math.random() * 8;   // out in the thick of the fog, so they never pop into view
 
   return { x: player.x + Math.cos(a) * d, z: player.z + Math.sin(a) * d };
 }
@@ -2751,7 +2770,7 @@ function updateEnemies(dt) {
     if (e.state === 'dying') { if (e.stateT >= 0.35) e.dead = true; continue; }
     if (e.state !== 'lunge') e.yaw += angDiff(e.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
 
-    if (e.state === 'chase' && d > FOG_FAR + 12) {
+    if (e.state === 'chase' && d > ENEMY_FOG_FAR + 8) {
       // Left far behind: sink away and rise again somewhere ahead
       burst(e.x, 0.1, e.z, 0x2a1a1c, 10, 3);
       const sp = spawnPoint();
@@ -2763,7 +2782,7 @@ function updateEnemies(dt) {
     if (e.state === 'chase') {
       // break into a charge once close; while you aim, enemies behind you hang back instead
       // (out in the thick fog they close in faster, since they spawn far away)
-      const sp = behind ? e.speed * 0.4 : e.speed * (d < 8 ? 1.35 : d > 20 ? 1.6 : 1);
+      const sp = behind ? e.speed * 0.4 : e.speed * (d < 8 ? 1.35 : d > 34 ? 2.2 : d > 20 ? 1.6 : 1);
       e.x += dx / d * sp * dt; e.z += dz / d * sp * dt;
       e.phase += dt * sp * 3.2;
       if (d < e.r + p.r + T.range) {
@@ -3091,7 +3110,7 @@ function render() {
     }
     // Glow grows with distance so eyes stay readable deep in the fog
     const dist = Math.hypot(e.x - p.x, e.z - p.z);
-    e.g.visible = dist < FOG_FAR + 1;          // fully lost in the fog: skip drawing it
+    e.g.visible = dist < ENEMY_FOG_FAR + 1;    // fully lost in the fog: skip drawing it
     const far = Math.max(0, dist - 6);
     e.halo.scale.setScalar(HALO_SIZE * glow * (1 + far * 0.12));
     // Eyes: blink now and then, narrow when hurt, widen when winding up an attack
