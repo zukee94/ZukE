@@ -1081,28 +1081,8 @@ const skin = k => SKINS[k] || (SKINS[k] = skinTexture(k));
 const skinMat = (kind, elite, rough = 0.5, metal = 0.15) =>
   new THREE.MeshStandardMaterial({ map: skin(kind), color: elite ? 0xff7070 : 0xffffff, roughness: rough, metalness: metal, flatShading: true });
 
-// ---- Level of detail (LOD) for enemies, picked by distance every frame ----
-//  LOD 0, close (< LOD_NEAR):  smoother high-poly body shapes + extra fine details
-//  LOD 1, mid:                  the standard model
-//  LOD 2, far (> LOD_FAR, in the fog): tiny parts (teeth, toes...) are hidden
-const LOD_NEAR = 8, LOD_FAR = 25;
-const HI_GEO = {};
-const hiGeo = (key, make) => HI_GEO[key] || (HI_GEO[key] = make());   // high-poly shapes are shared
-const newLod = () => ({ swaps: [], fine: [], small: [], level: -1 });
-function lodSwap(lod, m, hi) { lod.swaps.push([m, m.geometry, hi]); return m; }
-function lodFine(lod, m) { m.visible = false; lod.fine.push(m); return m; }
-function lodSmall(lod, m) { lod.small.push(m); return m; }
-function applyLod(e, level) {
-  const L = e.lod;
-  if (!L || L.level === level) return;
-  L.level = level;
-  for (const [m, mid, hi] of L.swaps) m.geometry = level === 0 ? hi : mid;
-  for (const m of L.fine) m.visible = level === 0;
-  for (const m of L.small) m.visible = level < 2;
-}
-const fineQuillGeo = new THREE.ConeGeometry(0.018, 0.16, 4);
-const fineHairGeo = new THREE.ConeGeometry(0.007, 0.09, 3);
-const fineWartGeo = new THREE.IcosahedronGeometry(1, 1);
+// Enemies are kept simple on purpose: one model at every distance (no detail levels that
+// switch on and off), and few parts, so they stay cheap to draw and never pop.
 
 // Husk: hunched brute with glowing crystal spines, a ribbed chest, three eyes and long clawed arms.
 // Attacks by raking with its claws, switching hands each time.
@@ -1116,8 +1096,7 @@ function buildHusk(elite) {
   body.position.y = 0.95;
   body.rotation.x = 0.35;                         // hunched forward
   r.add(body);
-  const lod = newLod();
-  const chest = lodSwap(lod, mesh(new THREE.IcosahedronGeometry(0.55, 1), mat), hiGeo('huskChest', () => new THREE.IcosahedronGeometry(0.55, 3)));
+  const chest = mesh(new THREE.IcosahedronGeometry(0.55, 1), mat);
   chest.scale.set(1.2, 0.95, 0.9);
   body.add(chest);
   for (let i = 0; i < 3; i++) {                   // bone ribs over the chest
@@ -1125,9 +1104,9 @@ function buildHusk(elite) {
     rib.rotation.z = Math.PI;
     body.add(rib);
   }
-  for (let i = 0; i < 6; i++) {                   // glowing crystal spines on the back
-    const side = i % 2 ? 1 : -1;
-    const c = mesh(new THREE.OctahedronGeometry(0.1 + (i % 3) * 0.03, 0), cM, side * (0.12 + 0.05 * (i % 3)), 0.38 - i * 0.07, -0.32 - i * 0.04, false);
+  for (let i = 0; i < 3; i++) {                   // glowing crystal spines on the back
+    const side = i === 1 ? 0 : i ? 1 : -1;
+    const c = mesh(new THREE.OctahedronGeometry(0.13 + (i === 1 ? 0.04 : 0), 0), cM, side * 0.16, 0.36 - (i === 1 ? 0.05 : 0), -0.34, false);
     c.scale.y = 2.4;
     c.rotation.x = -0.7;
     c.rotation.z = -side * 0.3;
@@ -1136,15 +1115,8 @@ function buildHusk(elite) {
   const headE = new THREE.Group();                // head sunk low and forward
   headE.position.set(0, 0.12, 0.55);
   body.add(headE);
-  headE.add(lodSwap(lod, mesh(new THREE.DodecahedronGeometry(0.25, 0), mat), hiGeo('huskHead', () => new THREE.DodecahedronGeometry(0.25, 2))));
+  headE.add(mesh(new THREE.DodecahedronGeometry(0.25, 0), mat));
   headE.add(mesh(new THREE.BoxGeometry(0.32, 0.07, 0.24), boneMat, 0, -0.17, 0.06));
-  for (let k = 0; k < 4; k++) headE.add(lodSmall(lod, mesh(new THREE.ConeGeometry(0.025, 0.08, 4), boneMat, -0.1 + k * 0.067, -0.12, 0.16)));
-  for (let k = 0; k < 14; k++) {                  // close-up only: quills bristling across the shoulders
-    const a = (k / 13 - 0.5) * 2.2;
-    const q = mesh(fineQuillGeo, boneMat, Math.sin(a) * 0.58, 0.32 + Math.cos(a) * 0.1, -0.12 - Math.abs(Math.sin(a)) * 0.12, false);
-    q.rotation.set(-0.8, 0, -a * 0.6);
-    body.add(lodFine(lod, q));
-  }
   const eyes = [];
   for (const [x, y, s] of [[-0.11, 0.03, 0.08], [0.11, 0.03, 0.08], [0, 0.14, 0.05]])
     eyes.push(makeEye(headE, x, y, 0.2, s, eM, mat, x < 0 ? -0.35 : x > 0 ? 0.35 : 0));
@@ -1176,15 +1148,10 @@ function buildHusk(elite) {
     shin.rotation.x = 0.55;
     l.add(shin);
     l.add(mesh(new THREE.BoxGeometry(0.2, 0.08, 0.3), mat, 0, -0.58, 0.1));
-    for (const k of [-1, 1]) {
-      const toe = mesh(new THREE.ConeGeometry(0.03, 0.12, 4), boneMat, k * 0.06, -0.58, 0.28);
-      toe.rotation.x = Math.PI / 2;
-      l.add(lodSmall(lod, toe));
-    }
     r.add(l); legs.push(l);
   }
   if (elite) { mat.emissive.setHex(0x300000); addBloodAura(r, 1.0, 2.6); }
-  return { g, rig: r, mat, halo, arms, legs, eyes, hand: 0, lod, baseEm: elite ? 0x300000 : 0 };
+  return { g, rig: r, mat, halo, arms, legs, eyes, hand: 0, baseEm: elite ? 0x300000 : 0 };
 }
 
 // Skitter: an eight-legged spider with a bulging marked abdomen, a cluster of eyes,
@@ -1195,8 +1162,7 @@ function buildSkitter(elite) {
   const gM = elite ? bloodGlowMat : emberMat, eM = elite ? bloodEyeMat : skitEyeMat, hM = elite ? bloodHaloMat : skitHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
-  const lod = newLod();
-  const ceph = lodSwap(lod, mesh(new THREE.IcosahedronGeometry(0.3, 1), mat, 0, 0.55, 0.18), hiGeo('skitCeph', () => new THREE.IcosahedronGeometry(0.3, 3)));   // head + thorax
+  const ceph = mesh(new THREE.IcosahedronGeometry(0.3, 1), mat, 0, 0.55, 0.18);   // head + thorax
   ceph.scale.set(1.1, 0.6, 1.15);
   r.add(ceph);
   r.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 8), mat, 0, 0.6, -0.15)); // waist
@@ -1204,7 +1170,7 @@ function buildSkitter(elite) {
   abd.position.set(0, 0.7, -0.48);
   abd.rotation.x = -0.2;
   r.add(abd);
-  const shell = lodSwap(lod, mesh(new THREE.IcosahedronGeometry(0.42, 2), mat), hiGeo('skitShell', () => new THREE.IcosahedronGeometry(0.42, 4)));
+  const shell = mesh(new THREE.IcosahedronGeometry(0.42, 2), mat);
   shell.scale.set(1, 0.85, 1.2);
   abd.add(shell);
   for (const [z, s] of [[0.12, 1], [-0.12, 0.8]]) {   // glowing hourglass marking on the back
@@ -1212,13 +1178,8 @@ function buildSkitter(elite) {
     m.scale.set(1.2, 0.3, 1.6);
     abd.add(m);
   }
-  for (const s of [-1, 1]) {                           // spinnerets
-    const sp = mesh(new THREE.ConeGeometry(0.035, 0.12, 4), mat, s * 0.05, -0.05, -0.5);
-    sp.rotation.x = -Math.PI / 2;
-    abd.add(lodSmall(lod, sp));
-  }
   const eyes = [];
-  for (const [x, y, s] of [[-0.065, 0.66, 0.05], [0.065, 0.66, 0.05], [-0.14, 0.63, 0.032], [0.14, 0.63, 0.032], [-0.04, 0.71, 0.026], [0.04, 0.71, 0.026]])
+  for (const [x, y, s] of [[-0.065, 0.66, 0.055], [0.065, 0.66, 0.055], [-0.14, 0.63, 0.035], [0.14, 0.63, 0.035]])
     eyes.push(makeEye(r, x, y, 0.5, s, eM, null, x < 0 ? -0.3 : 0.3));
   const halo = makeHalo(hM, 0, 0.66, 0.55);
   r.add(halo);
@@ -1229,10 +1190,6 @@ function buildSkitter(elite) {
     pc.add(mesh(new THREE.IcosahedronGeometry(0.07, 0), mat));
     pc.add(taperedTube([V3(0, 0, 0), V3(s * 0.05, -0.04, 0.14), V3(-s * 0.05, -0.09, 0.28)], 0.04, 0.006, boneMat, 8));
     r.add(pc); pincers.push(pc);
-    const palp = limb(0.035, 0.3, 0.035, mat);        // pedipalps
-    palp.position.set(s * 0.16, 0.52, 0.4);
-    palp.rotation.set(-1.0, 0, s * 0.3);
-    r.add(lodSmall(lod, palp));
   }
   const legs = [];
   for (const z of [0.32, 0.2, 0.08, -0.04]) for (const sx of [-1, 1]) {
@@ -1242,20 +1199,14 @@ function buildSkitter(elite) {
     const upper = limb(0.045, 0.55, 0.045, mat);
     upper.rotation.z = sx * 2.3;
     l.add(upper);
-    l.add(mesh(new THREE.SphereGeometry(0.04, 6, 5), gM, sx * 0.41, 0.37, 0, false));
     const lower = limb(0.035, 1.05, 0.035, mat);
     lower.position.set(sx * 0.41, 0.37, 0);
     lower.rotation.z = sx * 0.45;
     l.add(lower);
-    for (let k = 1; k <= 4; k++) {                     // close-up only: bristly hairs along the leg
-      const hair = mesh(fineHairGeo, mat, sx * 0.03, -k * 0.2, 0, false);
-      hair.rotation.z = sx * 1.2;
-      lower.add(lodFine(lod, hair));
-    }
     r.add(l); legs.push(l);
   }
   if (elite) { mat.emissive.setHex(0x300000); addBloodAura(r, 0.65, 2.2); }
-  return { g, rig: r, mat, halo, arms: null, legs, eyes, pincers, lod, baseEm: elite ? 0x300000 : 0 };
+  return { g, rig: r, mat, halo, arms: null, legs, eyes, pincers, baseEm: elite ? 0x300000 : 0 };
 }
 
 // Dusktoad: squat toad-like horror with glowing pustules, a wide toothy maw and bulging eyes.
@@ -1272,31 +1223,20 @@ function buildDusktoad(elite) {
   const gM = elite ? bloodGlowMat : pustuleMat, eM = elite ? bloodEyeMat : toadEyeMat, hM = elite ? bloodHaloMat : toadHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
-  const lod = newLod();
-  const body = lodSwap(lod, mesh(new THREE.IcosahedronGeometry(0.5, 1), mat, 0, 0.58, -0.05), hiGeo('toadBody', () => new THREE.IcosahedronGeometry(0.5, 3)));
+  const body = mesh(new THREE.IcosahedronGeometry(0.5, 1), mat, 0, 0.58, -0.05);
   body.scale.set(1.25, 0.75, 1.1);
   r.add(body);
   const belly = mesh(new THREE.IcosahedronGeometry(0.36, 0), toadBellyMat, 0, 0.42, 0.18);
   belly.scale.set(1.1, 0.7, 0.9);
   r.add(belly);
-  const head = lodSwap(lod, mesh(new THREE.DodecahedronGeometry(0.3, 0), mat, 0, 0.74, 0.4), hiGeo('toadHead', () => new THREE.DodecahedronGeometry(0.3, 2)));
+  const head = mesh(new THREE.DodecahedronGeometry(0.3, 0), mat, 0, 0.74, 0.4);
   head.scale.set(1.4, 0.7, 1);
   r.add(head);
-  for (let k = 0; k < 6; k++) r.add(lodSmall(lod, mesh(new THREE.ConeGeometry(0.025, 0.09, 4), boneMat, -0.25 + k * 0.1, 0.62, 0.66)));  // upper teeth
-  for (let k = 0; k < 26; k++) {                       // close-up only: extra warts over the back and head
-    const a = Math.random() * Math.PI * 2, up = 0.35 + Math.random() * 0.6;
-    const w = mesh(fineWartGeo, mat, Math.cos(a) * Math.sqrt(1 - up * up) * 0.62, 0.58 + up * 0.37, -0.05 + Math.sin(a) * Math.sqrt(1 - up * up) * 0.55, false);
-    w.scale.setScalar(0.022 + Math.random() * 0.025);
-    r.add(lodFine(lod, w));
-  }
   const jaw = new THREE.Group();                       // lower jaw hinges open to let the tongue out
   jaw.position.set(0, 0.58, 0.38);
   r.add(jaw);
   jaw.add(mesh(new THREE.BoxGeometry(0.62, 0.08, 0.3), mat, 0, -0.03, 0.14));
-  for (let k = 0; k < 5; k++) {
-    const t2 = mesh(new THREE.ConeGeometry(0.022, 0.07, 4), boneMat, -0.2 + k * 0.1, 0.03, 0.26);
-    jaw.add(t2);
-  }
+  for (const x of [-0.18, 0.18]) jaw.add(mesh(new THREE.ConeGeometry(0.035, 0.11, 4), boneMat, x, 0.05, 0.26));   // two fangs
   const tongue = new THREE.Group();
   tongue.position.set(0, 0.6, 0.5);
   tongue.visible = false;
@@ -1313,25 +1253,15 @@ function buildDusktoad(elite) {
   const halo = makeHalo(hM, 0, 0.92, 0.54);
   r.add(halo);
   const rnd = Math.random;
-  for (let k = 0; k < 8; k++) {                        // glowing pustules
-    const pu = mesh(new THREE.SphereGeometry(0.045 + rnd() * 0.05, 6, 5), gM, (rnd() - 0.5) * 0.75, 0.85 + rnd() * 0.08, -0.35 + rnd() * 0.5, false);
+  for (let k = 0; k < 4; k++) {                        // glowing pustules
+    const pu = mesh(new THREE.SphereGeometry(0.07 + rnd() * 0.03, 6, 5), gM, (k % 2 ? 1 : -1) * (0.15 + rnd() * 0.15), 0.86 + rnd() * 0.06, -0.3 + Math.floor(k / 2) * 0.3, false);
     r.add(pu);
-  }
-  for (let k = 0; k < 3; k++) {
-    const sp = mesh(new THREE.ConeGeometry(0.05, 0.22, 4), mat, 0, 0.92, -0.05 - k * 0.18);
-    sp.rotation.x = -0.6;
-    r.add(sp);
   }
   const arms = [], legs = [];
   for (const s of [-1, 1]) {
     const a = new THREE.Group();                       // front legs (animated like arms)
     a.position.set(s * 0.42, 0.6, 0.3);
     a.add(limb(0.12, 0.58, 0.12, mat));
-    for (const k of [-1, 0, 1]) {
-      const toe = mesh(new THREE.ConeGeometry(0.025, 0.12, 4), boneMat, k * 0.05, -0.58, 0.07);
-      toe.rotation.x = Math.PI / 2;
-      a.add(lodSmall(lod, toe));
-    }
     r.add(a); arms.push(a);
     const l = new THREE.Group();                       // big hind legs
     l.position.set(s * 0.48, 0.55, -0.3);
@@ -1343,7 +1273,7 @@ function buildDusktoad(elite) {
     r.add(l); legs.push(l);
   }
   if (elite) { mat.emissive.setHex(0x300000); addBloodAura(r, 0.6, 2.4); }
-  return { g, rig: r, mat, halo, arms, legs, eyes, jaw, tongue, tongueBody, tongueTip, lashLen: 0, lod, baseEm: elite ? 0x300000 : 0 };
+  return { g, rig: r, mat, halo, arms, legs, eyes, jaw, tongue, tongueBody, tongueTip, lashLen: 0, baseEm: elite ? 0x300000 : 0 };
 }
 
 // ================= Shared effect assets =================
@@ -3162,7 +3092,6 @@ function render() {
     // Glow grows with distance so eyes stay readable deep in the fog
     const dist = Math.hypot(e.x - p.x, e.z - p.z);
     e.g.visible = dist < FOG_FAR + 1;          // fully lost in the fog: skip drawing it
-    applyLod(e, dist < LOD_NEAR ? 0 : dist < LOD_FAR ? 1 : 2);
     const far = Math.max(0, dist - 6);
     e.halo.scale.setScalar(HALO_SIZE * glow * (1 + far * 0.12));
     // Eyes: blink now and then, narrow when hurt, widen when winding up an attack
