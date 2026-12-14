@@ -87,6 +87,8 @@ const SPIN_FULL_CHARGE = 0.8;   // a fully charged spin hits twice (kills)
 const SPIN_TIME = 0.32;
 const SPIN_RECOVER = 0.18;
 const HEAVY_COOLDOWN = 0.5;
+// Ground slam timing: grab the shield off the back, hold it planted, then sling it back
+const SLAM_GRAB = 0.2, SLAM_HOLD = 0.2, SLAM_REC = 0.55;
 const JUMP_VEL = 10.5;           // about 2.3 m high
 const DOUBLE_JUMP_VEL = 9.5;    // second jump in mid-air, with a forward flip
 const GRAVITY = 24;
@@ -108,17 +110,111 @@ function limb(w, h, d, mat) { const g = new THREE.BoxGeometry(w, h, d); g.transl
 
 // ================= Renderer / scene =================
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Resolution adapts to the frame rate: it starts at up to 1.5x and drops (down to 0.6x)
+// whenever frames run slow, then creeps back up once there is headroom again
+const PR_MAX = Math.min(devicePixelRatio, 1.5), PR_MIN = 0.7;
+let pixelRatio = PR_MAX, slowAvg = 1 / 60, prCooldown = 2, prTrial = null, prHold = 0;
+renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+function adaptResolution(realDt) {
+  slowAvg = lerp(slowAvg, realDt, 0.05);
+  prCooldown -= realDt; prHold -= realDt;
+  if (prCooldown > 0 || document.hidden) return;
+  if (prTrial) {
+    // a lower resolution that didn't speed things up (e.g. the screen caps the frame rate): undo it
+    const helped = slowAvg < prTrial.avg * 0.9;
+    if (!helped) { pixelRatio = prTrial.pr; renderer.setPixelRatio(pixelRatio); prHold = 20; }
+    prTrial = null; prCooldown = 1;
+    return;
+  }
+  let next = pixelRatio;
+  if (slowAvg > 1 / 45 && prHold <= 0) { next = Math.max(PR_MIN, pixelRatio - 0.15); if (next < pixelRatio) prTrial = { pr: pixelRatio, avg: slowAvg }; }
+  else if (slowAvg < 1 / 58 && pixelRatio < PR_MAX) next = Math.min(PR_MAX, pixelRatio + 0.1);
+  if (next !== pixelRatio) { prCooldown = next < pixelRatio ? 1 : 3; pixelRatio = next; renderer.setPixelRatio(pixelRatio); }
+}
+// Merge an enemy's static pieces: under each joint, plain leaf meshes that share a material
+// become one mesh (one draw call). Anything the animation or LOD code touches is left alone.
+const _mm = new THREE.Matrix4();
+function mergeStatic(parts) {
+  const keep = new Set();
+  const mark = v => {
+    if (!v) return;
+    if (v.isObject3D) keep.add(v);
+    else if (Array.isArray(v)) v.forEach(mark);
+  };
+  for (const k in parts) if (k !== 'g' && k !== 'rig' && k !== 'lod') mark(parts[k]);
+  const L = parts.lod;
+  const fine = new Set(L ? L.fine : []), small = new Set(L ? L.small : []);
+  if (L) L.swaps.forEach(s => keep.add(s[0]));
+  const groups = [];
+  parts.g.traverse(o => { if (o.children.length) groups.push(o); });
+  for (const grp of groups) {
+    const byMat = new Map();
+    for (const m of grp.children) {
+      if (!m.isMesh || m.isInstancedMesh || m.children.length || keep.has(m) || Array.isArray(m.material) || !m.geometry.attributes.normal || m.material.map && !m.geometry.attributes.uv) continue;
+      const cat = fine.has(m) ? 'fine' : small.has(m) ? 'small' : '';
+      if (!m.visible && cat !== 'fine') continue;
+      m.updateMatrix();
+      if (m.matrix.determinant() < 0) continue;      // mirrored parts would turn inside out
+      const key = m.material.uuid + (m.castShadow ? 's' : '') + cat;
+      if (!byMat.has(key)) byMat.set(key, []);
+      byMat.get(key).push(m);
+      m.userData.cat = cat;
+    }
+    for (const list of byMat.values()) {
+      if (list.length < 2) continue;
+      const pos = [], nor = [], uvs = [], withUv = !!list[0].material.map;
+      for (const m of list) {
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+        const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+        const nm = new THREE.Matrix3().getNormalMatrix(m.matrix), v = new THREE.Vector3();
+        for (let i = 0; i < P.count; i++) {
+          v.fromBufferAttribute(P, i).applyMatrix4(m.matrix); pos.push(v.x, v.y, v.z);
+          v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
+          if (withUv) uvs.push(U.getX(i), U.getY(i));
+        }
+        if (g !== m.geometry) g.dispose();
+        grp.remove(m);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      if (withUv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      const merged = new THREE.Mesh(geo, list[0].material);
+      merged.castShadow = list[0].castShadow;
+      merged.userData.merged = true;
+      const cat = list[0].userData.cat;
+      if (cat) {
+        // the merged piece takes the place of its parts in the LOD lists
+        const arr = L[cat];
+        for (const m of list) arr.splice(arr.indexOf(m), 1);
+        arr.push(merged);
+        merged.visible = list[0].visible;
+      }
+      grp.add(merged);
+    }
+  }
+}
+function dropEnemy(e) { scene.remove(e.g); e.g.traverse(o => { if (o.userData.merged) o.geometry.dispose(); }); }
+// Small parts don't cast shadows: a shadow pass draws every caster again
+function trimShadows(root, minR) {
+  root.traverse(o => {
+    if (!o.isMesh || !o.castShadow) return;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const s = Math.max(o.scale.x, o.scale.y, o.scale.z);
+    if (o.geometry.boundingSphere.radius * s < minR) o.castShadow = false;
+  });
+}
 document.body.insertBefore(renderer.domElement, document.body.firstChild);
 
 const scene = new THREE.Scene();
 // Thick fog closing in around the player: the world fades out a few metres away
 const HORIZON = new THREE.Color(0x40262a);
 scene.background = HORIZON.clone();
-scene.fog = new THREE.Fog(HORIZON, 9, 32);   // clear around you, thickening with distance
+const FOG_NEAR = 9, FOG_FAR = 32;
+scene.fog = new THREE.Fog(HORIZON, FOG_NEAR, FOG_FAR);   // clear around you, thickening with distance
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 220);
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -489,6 +585,13 @@ function updateWorld(px, pz) {
     buildProps(c.props, cx, cz);
   }
   ground.position.set(Math.round(px / GROUND_TILE) * GROUND_TILE, 0, Math.round(pz / GROUND_TILE) * GROUND_TILE);
+  // chunks wholly out in the thick fog aren't drawn
+  for (const c of chunks) {
+    const x0 = c.cx * CHUNK, z0 = c.cz * CHUNK;
+    const gap = Math.hypot(Math.max(x0 - px, 0, px - x0 - CHUNK), Math.max(z0 - pz, 0, pz - z0 - CHUNK));
+    c.grass.visible = gap < FOG_FAR;
+    c.props.visible = gap < FOG_FAR + 4;
+  }
 }
 
 // Embers rising slowly through the air, and low red mist drifting over the ground
@@ -982,7 +1085,7 @@ const skinMat = (kind, elite, rough = 0.5, metal = 0.15) =>
 //  LOD 0, close (< LOD_NEAR):  smoother high-poly body shapes + extra fine details
 //  LOD 1, mid:                  the standard model
 //  LOD 2, far (> LOD_FAR, in the fog): tiny parts (teeth, toes...) are hidden
-const LOD_NEAR = 8, LOD_FAR = 18;
+const LOD_NEAR = 8, LOD_FAR = 25;
 const HI_GEO = {};
 const hiGeo = (key, make) => HI_GEO[key] || (HI_GEO[key] = make());   // high-poly shapes are shared
 const newLod = () => ({ swaps: [], fine: [], small: [], level: -1 });
@@ -1458,32 +1561,85 @@ function updateWeaponModel(len, ranged) {
     maceGlow.material.opacity = 0.25 + 0.4 * (p.hp / MAX_HP) + p.bladeFlash * 3;
   } else if (kind === 'whip') {
     const n = Math.round(p.hp / (MAX_HP / weapon.chunks));
-    // idle: the whip hangs coiled in the hand (each link bends, the chain loops round twice),
-    // so all of it stays in view above the ground
-    const coil = clamp(p.wristPitch / 0.75, 0, 1);
-    const lashK = p.swinging ? Math.min(1, p.swingT / WHIP_TIME) : -1;
-    whipSegs.forEach((s, i) => {
-      s.visible = i < n;
-      let bend = coil * 1.2 + Math.sin(t * 2 + i * 0.7) * 0.03 * coil;
-      if (lashK >= 0) {
-        // a wave runs down the links: they trail low while the arm winds back,
-        // whip up as it snaps forward, then straighten out at the crack
-        const ki = clamp(lashK - i * 0.03, 0, 1);
-        const wind = ki < 0.32 ? easeOut(ki / 0.32) : Math.max(0, 1 - (ki - 0.32) / 0.14);
-        bend += -0.16 * wind + 0.24 * Math.sin(clamp((ki - 0.32) / 0.34, 0, 1) * Math.PI) * (1 - ki * 0.5);
-      }
-      s.rotation.x = bend;
-      s.rotation.y = Math.sin(t * 4 + i) * 0.025;
-    });
+    whipSegs.forEach((s, i) => { s.visible = i < n; });
+    if (!ranged) updateWhipRope();
+  }
+}
+
+// The whip is a rope: between lashes it hangs at full length from the hand and drags along
+// the ground behind you, so every link (= your health) stays in plain view.
+// A lash takes over with its own wave, then hands the links back to the rope.
+const whipRope = { pts: [], prev: [], ready: false };
+for (let i = 0; i <= WEAPONS.whip.chunks; i++) { whipRope.pts.push(new THREE.Vector3()); whipRope.prev.push(new THREE.Vector3()); }
+const _wq = new THREE.Quaternion(), _wq2 = new THREE.Quaternion(), _wpq = new THREE.Quaternion(), _wd = new THREE.Vector3(), _we = new THREE.Euler();
+const NEG_Z = new THREE.Vector3(0, 0, -1), WHIP_GROUND = 0.05;
+function updateWhipRope() {
+  const p = player, R = whipRope, N = whipSegs.length, dt = Math.min(frameDt, 1 / 30);
+  playerG.updateMatrixWorld(true);
+  const P = R.pts, Q = R.prev;
+  whipSegs[0].getWorldPosition(P[0]);
+  if (!R.ready) {
+    // start out lying straight back from the hand
+    const b = fwd(p.faceYaw);
+    for (let i = 1; i <= N; i++) P[i].set(P[0].x - b.x * WL * i, WHIP_GROUND, P[0].z - b.z * WL * i);
+    for (let i = 0; i <= N; i++) Q[i].copy(P[i]);
+    R.ready = true;
+  }
+  // 1) rope physics (Verlet): gravity, air drag, and friction where it touches the ground
+  for (let i = 1; i <= N; i++) {
+    const x = P[i], o = Q[i];
+    const vx = (x.x - o.x) * 0.9, vy = (x.y - o.y) * 0.9, vz = (x.z - o.z) * 0.9;
+    o.copy(x);
+    x.x += vx; x.y += Math.min(vy, 0.05) - 14 * dt * dt; x.z += vz;
+    if (x.y < WHIP_GROUND + 0.02) {
+      x.y = Math.max(x.y, WHIP_GROUND);
+      o.x = lerp(o.x, x.x, 0.6); o.z = lerp(o.z, x.z, 0.6);     // drags on the ground
+    }
+  }
+  // 2) keep every link its length, pulled along from the hand
+  for (let i = 1; i <= N; i++) {
+    _wd.subVectors(P[i], P[i - 1]);
+    const l = _wd.length() || 1;
+    P[i].copy(P[i - 1]).addScaledVector(_wd, WL / l);
+    if (P[i].y < WHIP_GROUND) P[i].y = WHIP_GROUND;
+  }
+  // 3) point each link along the rope, blended into the lash pose while attacking
+  const lashK = p.swinging ? Math.min(1, p.swingT / WHIP_TIME) : -1;
+  const lashW = lashK < 0 ? 0 : Math.min(1, p.swingT / 0.07);
+  for (let i = 0; i < N; i++) {
+    const s = whipSegs[i];
+    s.parent.getWorldQuaternion(_wpq).invert();
+    _wd.subVectors(P[i + 1], P[i]).normalize();
+    _wq.setFromUnitVectors(NEG_Z, _wd).premultiply(_wpq);          // rope pose, in the parent's space
+    if (lashW > 0) {
+      // a wave runs down the links: they trail low while the arm winds back,
+      // whip up as it snaps forward, then straighten out at the crack
+      const ki = clamp(lashK - i * 0.03, 0, 1);
+      const wind = ki < 0.32 ? easeOut(ki / 0.32) : Math.max(0, 1 - (ki - 0.32) / 0.14);
+      const bend = -0.16 * wind + 0.24 * Math.sin(clamp((ki - 0.32) / 0.34, 0, 1) * Math.PI) * (1 - ki * 0.5);
+      _wq2.setFromEuler(_we.set(bend, Math.sin(t * 4 + i) * 0.025, 0));
+      _wq.slerp(_wq2, lashW);
+    }
+    s.quaternion.copy(_wq);
+    s.updateMatrixWorld(true);
+  }
+  // while lashing, the rope follows the links (and keeps some of their speed for the follow-through)
+  if (lashW > 0) {
+    for (let i = 1; i <= N; i++) {
+      if (i < N) whipSegs[i].getWorldPosition(_wd);
+      else _wd.set(0, 0, -WL).applyMatrix4(whipSegs[N - 1].matrixWorld);
+      Q[i].lerpVectors(_wd, P[i], 0.35);
+      P[i].copy(_wd);
+    }
   }
 }
 
 // ---- Shields: carried on the back with a minimap of nearby enemies painted on them ----
 const SHIELDS = {
   tower: { key: 'tower', name: 'Tower Shield', shape: 'rect', w: 0.6, h: 0.86, mapRange: 34, mapRes: 256, colors: true, hits: 8, raise: 0.35, jump2: 0.6, slamR: 4.6, slow: 0.45,
-    lines: ['Big map: wide range, shows enemy types', 'Takes 8 blocked hits to black out', 'Slow to raise and lower', 'Weaker double jump, widest ground slam'] },
+    lines: ['Big map: wide range, shows enemy types', 'Takes 8 blocked hits or slams to black out', 'Slow to raise and lower', 'Weaker double jump, widest ground slam'] },
   round: { key: 'round', name: 'Round Shield', shape: 'round', r: 0.33, mapRange: 18, mapRes: 192, colors: false, hits: 4, raise: 0.12, jump2: 1, slamR: 2.8, slow: 0.7,
-    lines: ['Small map: short range, plain dots', 'Takes 4 blocked hits to black out', 'Quick to raise and lower', 'Full double jump, small ground slam'] },
+    lines: ['Small map: short range, plain dots', 'Takes 4 blocked hits or slams to black out', 'Quick to raise and lower', 'Full double jump, small ground slam'] },
   glass: { key: 'glass', name: 'Glass Shield', shape: 'hex', r: 0.24, mapRange: 22, mapRes: 160, colors: true, hits: 1, raise: 0.08, jump2: 1, slamR: 3.4, slow: 0.75, glass: true,
     lines: ['Clear map while it is whole', 'Shatters on any blocked hit or ground slam', 'Rebuilds itself after a few seconds', 'Fastest to raise, full double jump'] },
 };
@@ -1644,6 +1800,19 @@ function breakGlass() {
   if (rs) { rs.obscure = 1; }
   burst(tmpV.x, tmpV.y, tmpV.z, 0xbff4ff, 22, 5, shardGeo);
 }
+// Ground slam poses (torso space): grabbed off the back and lifted overhead, map still facing
+// you, then driven edge-first into the ground at your side, so the map visibly gets scuffed
+const SLAM_OVER = new THREE.Vector3(-0.12, 1.05, 0.2), SLAM_MID = new THREE.Vector3(-0.55, 0.35, -0.35);
+const SLAM_PLANT = new THREE.Vector3(-0.8, -0.22, -0.2);   // beside you on the left, so you see it hit
+const _sv = new THREE.Vector3();
+// 0 = on the back, 1 = overhead, 2 = coming down in front, 3 = planted in the ground
+function slamPose() {
+  const h = player.heavy;
+  if (!h) return 0;
+  if (h.phase === 'plunge') return h.t < SLAM_GRAB ? easeOut(h.t / SLAM_GRAB) : 1 + Math.min(1, (h.t - SLAM_GRAB) / 0.14);
+  if (h.phase === 'slammed') return h.recT < SLAM_HOLD ? 3 : 3 * (1 - easeOut(Math.min(1, (h.recT - SLAM_HOLD) / (SLAM_REC - SLAM_HOLD))));
+  return 0;
+}
 function placeShield() {
   const p = player;
   const b = p.blockBlend * p.blockBlend * (3 - 2 * p.blockBlend);   // smoothstep
@@ -1651,7 +1820,31 @@ function placeShield() {
   shieldG.position.lerpVectors(SHIELD_BACK, SHIELD_FRONT, b);
   shieldG.rotation.set(0, Math.PI * b, 0.25 * Math.sin(b * Math.PI));
   shieldG.scale.setScalar(1 - p.shieldPop * 0.7);
+  const s = slamPose();
+  if (s > 0) {
+    const returning = p.heavy.phase === 'slammed';
+    if (returning) {
+      // pulled out of the ground and swung back over the shoulder onto the back
+      if (s > 1.5) { const k = (3 - s) / 1.5; shieldG.position.lerpVectors(SLAM_PLANT, SLAM_OVER, k); shieldG.rotation.set(0.35, lerp(0.3, 0, k), lerp(0.1, 0, k)); }
+      else { const k = 1 - s / 1.5; shieldG.position.lerpVectors(SLAM_OVER, SHIELD_BACK, k); shieldG.rotation.set(lerp(0.35, 0, k), 0, 0); }
+    } else if (s <= 1) {
+      shieldG.position.lerpVectors(SHIELD_BACK, SLAM_OVER, s);
+      shieldG.rotation.set(0.35 * s, 0, 0.3 * Math.sin(s * Math.PI));
+    } else {
+      const k = s - 1;   // held overhead through the dive, then swung down in front
+      shieldG.position.lerpVectors(SLAM_OVER, SLAM_MID, k);
+      shieldG.rotation.set(0.35, 0.3 * k, 0.1 * k);
+    }
+  }
   return b;
+}
+// How far the left arm reaches for the slam: -2.9 overhead, down to -0.8 planting it
+function slamArm() {
+  const s = slamPose(), p = player;
+  if (s <= 0) return null;
+  if (p.heavy.phase === 'slammed') return s > 1.5 ? lerp(-2.9, -0.75, (s - 1.5) / 1.5) : lerp(0.1, -2.9, s / 1.5);
+  if (s <= 1) return lerp(0.1, -3.0, s);     // reach back over the shoulder
+  return lerp(-3.0, -1.5, s - 1);
 }
 
 // ---- Rounds: reach the flag; its safe zone heals you, then the next round begins ----
@@ -1717,7 +1910,7 @@ function beginRound() {
 function startSafe() {
   safe = { t: 0, tick: 0 };
   rs.time = elapsed - roundStart;
-  for (const e of enemies) { burst(e.x, 0.6, e.z, 0xffd080, 8, 4); scene.remove(e.g); e.mat.dispose(); }
+  for (const e of enemies) { burst(e.x, 0.6, e.z, 0xffd080, 8, 4); dropEnemy(e); e.mat.dispose(); }
   enemies = [];
   burst(flag.x, 1, flag.z, 0xffd080, 30, 6);
 }
@@ -1912,7 +2105,8 @@ const tipWorld = new THREE.Vector3();
 const tmpV = new THREE.Vector3();
 
 function init() {
-  for (const e of enemies) scene.remove(e.g);
+  whipRope.ready = false;
+  for (const e of enemies) dropEnemy(e);
   for (const p of particles) scene.remove(p.m);
   for (const o of orbs) scene.remove(o.g);
   for (const b of bolts) scene.remove(b.g);
@@ -1943,7 +2137,7 @@ function init() {
 }
 
 // A new run starts at the round screen: pick a weapon and a shield for round 1
-function startGame() { init(); resetMoons(); openSelection(); }
+function startGame() { init(); resetMoons(); trimShadows(playerG, 0.1); openSelection(); }
 
 // ---- The tide ----
 // Enemy kinds arrive one per round (see beginRound), then everything comes at once.
@@ -2227,6 +2421,13 @@ function slamImpact() {
     }
   }
   if (shieldDef.glass) breakGlass();
+  else if (!p.shieldBroken) {
+    // the map face hits the dirt: it gets scuffed like a blocked hit
+    p.obscure = Math.min(1, p.obscure + 1 / shieldDef.hits);
+    stats.maxObscure = Math.max(stats.maxObscure, p.obscure);
+    if (rs) rs.obscure = Math.max(rs.obscure, p.obscure);
+    mapTimer = 0;
+  }
   shake = 0.6; hitStop = 0.12; fovKick = 5;
   const mk = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const ring = new THREE.Mesh(shockGeo, mk(0xff3a2a));
@@ -2246,6 +2447,8 @@ function spawnEnemy() {
   const lowHp = clamp((60 - player.hp) / 50, 0, 1);
   const elite = Math.random() < ELITE_CHANCE + lowHp * 0.35;
   const parts = T === SKITTER ? buildSkitter(elite) : T === DUSKTOAD ? buildDusktoad(elite) : buildHusk(elite);
+  trimShadows(parts.g, 0.2);
+  mergeStatic(parts);
   const { x, z } = spawnPoint();
   parts.elite = elite;
   scene.add(parts.g);
@@ -2265,7 +2468,7 @@ function spawnPoint() {
   const f = fwd(camYaw), heading = Math.atan2(f.z, f.x);
   const ahead = Math.random() < 0.6;
   const a = ahead ? heading + (Math.random() - 0.5) * 2.4 : Math.random() * Math.PI * 2;
-  const d = 15 + Math.random() * 12;             // out beyond the fog
+  const d = FOG_FAR - 2 + Math.random() * 8;     // out in the thick of the fog, so they never pop into view
 
   return { x: player.x + Math.cos(a) * d, z: player.z + Math.sin(a) * d };
 }
@@ -2505,11 +2708,11 @@ function update(dt) {
     if (h.phase === 'plunge') {
       p.bladeYaw = lerp(p.bladeYaw, 0, Math.min(1, dt * 14));
       p.bladePitch = lerp(p.bladePitch, 1.8, Math.min(1, dt * 14));   // mace raised overhead
-      if (h.t > 0.12) p.vy = -22;                                       // dive
-      if (p.grounded) { slamImpact(); h.phase = 'slammed'; p.bladePitch = -0.5; }
+      if (h.t > SLAM_GRAB) p.vy = -22;                                  // shield in hand: dive
+      if (p.grounded && h.t > 0.05) { slamImpact(); h.phase = 'slammed'; p.bladePitch = -0.5; }
     } else if (h.phase === 'slammed') {
       h.recT += dt;
-      if (h.recT >= 0.3) { p.heavy = null; p.heavyCd = HEAVY_COOLDOWN; p.combatT = 0.5; }
+      if (h.recT >= SLAM_REC) { p.heavy = null; p.heavyCd = HEAVY_COOLDOWN; p.combatT = 0.5; }
     } else if (h.phase === 'charge') {
       h.charge = Math.min(1, h.t / SPIN_FULL_CHARGE);
       p.bladeYaw = lerp(p.bladeYaw, 1.9, Math.min(1, dt * 12));      // sword drawn back across the body
@@ -2618,7 +2821,7 @@ function updateEnemies(dt) {
     if (e.state === 'dying') { if (e.stateT >= 0.35) e.dead = true; continue; }
     if (e.state !== 'lunge') e.yaw += angDiff(e.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
 
-    if (e.state === 'chase' && d > 34) {
+    if (e.state === 'chase' && d > FOG_FAR + 12) {
       // Left far behind: sink away and rise again somewhere ahead
       burst(e.x, 0.1, e.z, 0x2a1a1c, 10, 3);
       const sp = spawnPoint();
@@ -2629,7 +2832,8 @@ function updateEnemies(dt) {
     }
     if (e.state === 'chase') {
       // break into a charge once close; while you aim, enemies behind you hang back instead
-      const sp = behind ? e.speed * 0.4 : e.speed * (d < 8 ? 1.35 : 1);
+      // (out in the thick fog they close in faster, since they spawn far away)
+      const sp = behind ? e.speed * 0.4 : e.speed * (d < 8 ? 1.35 : d > 20 ? 1.6 : 1);
       e.x += dx / d * sp * dt; e.z += dz / d * sp * dt;
       e.phase += dt * sp * 3.2;
       if (d < e.r + p.r + T.range) {
@@ -2678,7 +2882,7 @@ function updateEnemies(dt) {
 
   enemies = enemies.filter(e => {
     if (!e.dead) return true;
-    scene.remove(e.g);
+    dropEnemy(e);
     e.mat.dispose();
     const c = e.elite ? 0xff2a2a : e.T === SKITTER ? 0xffa040 : e.T === DUSKTOAD ? 0x8aff30 : 0xb07cff;
     burst(e.x, 0.8, e.z, c, 22, 6);
@@ -2803,6 +3007,8 @@ function render() {
   const blockB = placeShield();
   armL.rotation.x = lerp(armL.rotation.x, -1.4, blockB);
   armL.rotation.z = lerp(armL.rotation.z, 0.35, blockB);
+  const slamA = slamArm();
+  if (slamA !== null) { armL.rotation.x = slamA; armL.rotation.z = slamA > -1.6 ? 0.55 : 0.2; }
   torso.scale.y = 1 + Math.sin(t * 2.2) * 0.012;
   torso.rotation.y = twist;
   head.rotation.x = p.hurtAnim * 0.3;
@@ -2955,6 +3161,7 @@ function render() {
     }
     // Glow grows with distance so eyes stay readable deep in the fog
     const dist = Math.hypot(e.x - p.x, e.z - p.z);
+    e.g.visible = dist < FOG_FAR + 1;          // fully lost in the fog: skip drawing it
     applyLod(e, dist < LOD_NEAR ? 0 : dist < LOD_FAR ? 1 : 2);
     const far = Math.max(0, dist - 6);
     e.halo.scale.setScalar(HALO_SIZE * glow * (1 + far * 0.12));
@@ -3039,8 +3246,10 @@ function controlsHTML() {
 
 let last = performance.now();
 function frame(now) {
-  let dt = Math.min(0.033, (now - last) / 1000);
+  const realDt = (now - last) / 1000;
+  let dt = Math.min(0.033, realDt);
   last = now;
+  if (realDt < 0.25) adaptResolution(realDt);
   if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }   // brief freeze on impacts
   frameDt = dt;
   update(dt);
