@@ -1223,10 +1223,10 @@ HUSK.taken = 0.34;
 
 // ---- Weapons: every weapon has 100% health. A hit on you costs `loss` percent of it ----
 const WEAPONS = {
-  long: { key: 'long', name: 'Long Sword', kind: 'sword', minLen: 0.45, maxLen: 1.85, width: 1.25, impact: 1.15, loss: 14, tip: 0.14,
-    lines: ['Longest sword reach', 'Hits a little harder', 'Each hit you take breaks off a bigger piece of blade'] },
-  short: { key: 'short', name: 'Short Sword', kind: 'sword', minLen: 0.25, maxLen: 1.2, width: 0.85, impact: 0.85, loss: 14, tip: 0.1,
-    lines: ['Short reach', 'Hits a little softer', 'Each hit you take breaks off only a small piece'] },
+  long: { key: 'long', name: 'Long Sword', kind: 'sword', minLen: 0.45, maxLen: 1.85, width: 1.25, impact: 0.85, loss: 14, tip: 0.14,
+    lines: ['Longest sword reach', 'Hits a little softer', 'Each hit you take breaks off a bigger piece of blade'] },
+  short: { key: 'short', name: 'Short Sword', kind: 'sword', minLen: 0.25, maxLen: 1.2, width: 0.85, impact: 1.15, loss: 14, tip: 0.1,
+    lines: ['Short reach', 'Hits a little harder', 'Each hit you take breaks off only a small piece'] },
   mace: { key: 'mace', name: 'Mace', kind: 'mace', minLen: 0.7, maxLen: 0.9, impact: 2.2, minImpact: 1.0, loss: 14, tip: 0.3,
     lines: ['Crushing hits: a gulper in one, a brute in two', 'Huge knockback and a ground-shaking thud', 'Loses spikes and power with every hit it takes', 'Medium reach'] },
   whip: { key: 'whip', name: 'Whip', kind: 'whip', chunks: 10, chunkLen: 0.44, impact: 0.55, loss: 10, tip: 0.05,
@@ -1560,6 +1560,7 @@ function updateShield(dt) {
     if (p.mendT >= MEND_TIME) {
       p.mendT = 0;
       combo--;
+      if (combo <= 0) chain = 0;
       stats.mends++;
       if (p.shieldBroken) p.shieldRebuild = Math.max(0.05, p.shieldRebuild - MEND_GLASS);   // glass: rebuilds sooner
       else { p.obscure = Math.max(0, p.obscure - 1 / def.hits); mapTimer = 0; }           // wipes one hit's damage off the map
@@ -1771,8 +1772,8 @@ function updateFlagVisual() {
 // ---- Round screen: pick a weapon and a shield ----
 // ---- Combo power: how your kill streak is spent ----
 const COMBOS = {
-  bolts: { key: 'bolts', name: 'Lightning Bolts', lines: ['Each kill in a row stores a bolt in your quiver', 'Hold right mouse to aim, release to throw one', 'Every bolt kills whatever it hits'] },
-  bomb: { key: 'bomb', name: 'Combo Bomb', lines: ['Your kill streak is a bomb carried over your head', 'Right mouse: throw it ahead; it lands, then blows', 'The bigger the number, the wider the blast'] },
+  bolts: { key: 'bolts', name: 'Lightning Bolts', lines: ['Two kills in a row start a combo of 2 bolts, then each kill adds one', 'Hold right mouse to aim, release to throw one', 'Every bolt kills whatever it hits'] },
+  bomb: { key: 'bomb', name: 'Combo Bomb', lines: ['Two kills in a row make a bomb over your head; each kill adds one', 'Right mouse: throw it ahead; it lands, then blows', 'The bigger the number, the wider the blast'] },
 };
 let comboMode = 'bolts';
 const pick = { weapon: WEAPONS.long, shield: SHIELDS.round, combo: COMBOS.bolts };
@@ -1944,7 +1945,7 @@ function showDeathScreen() {
 // ================= State =================
 let state = 'title', t = 0, frameDt = 0;
 let player, enemies = [], particles = [], orbs = [], shocks = [];
-let elapsed, phase, kills, combo, bestCombo, spawnTimer, banner, swingId, shake, overTimer, hurtT, hitStop, fovKick;
+let elapsed, phase, kills, combo, chain, bestCombo, spawnTimer, banner, swingId, shake, overTimer, hurtT, hitStop, fovKick;
 let camYaw = 0, camPitch = 0.3;
 const tipWorld = new THREE.Vector3();
 const tmpV = new THREE.Vector3();
@@ -1971,7 +1972,7 @@ function init() {
     trailA: 0, trailFrom: 0, trailTo: 0, bladeFlash: 0,
   };
   enemies = []; particles = []; orbs = []; shocks = [];
-  elapsed = 0; phase = -1; kills = 0; combo = 0; bestCombo = 0; spawnTimer = 1.5;
+  elapsed = 0; phase = -1; kills = 0; combo = 0; chain = 0; bestCombo = 0; spawnTimer = 1.5;
   banner = null; swingId = 0; shake = 0; overTimer = 0; hurtT = 0; hitStop = 0; fovKick = 0;
   camYaw = 0; camPitch = 0.3;
   playerG.visible = true;
@@ -2126,6 +2127,7 @@ function throwBolt() {
   heldBolt.getWorldPosition(_bs);
   if (combo <= 0) { burst(_bs.x, _bs.y, _bs.z, 0x6a6050, 4, 1.5); p.boltCd = 0.3; return; }   // no stripes left
   combo--;                                                     // each throw spends one stripe
+  if (combo <= 0) chain = 0;                                   // all spent: the next combo starts over at two kills
   stats.arrows++;
   stats.arrowsStreak++;
   stats.maxArrowsStreak = Math.max(stats.maxArrowsStreak, stats.arrowsStreak);
@@ -2202,7 +2204,7 @@ function comboBomb() {
   if (state !== 'play' || thrown || p.bombThrowT > 0) return;
   if (combo <= 0) { burst(p.x, 2.7, p.z, 0x6a6050, 6, 2); return; }   // nothing to throw yet
   const n = combo, f = fwd(camYaw);
-  combo = 0;                                   // the streak leaves your head with the bomb
+  combo = 0; chain = 0;                        // the streak leaves your head with the bomb
   noteAttack();
   stats.bombs++;
   stats.biggestBomb = Math.max(stats.biggestBomb, n);
@@ -2492,7 +2494,9 @@ function hitEnemy(e, byBolt = false, mult = 1) {
     setState(e, 'dying');
     kills++;
     if (!byBolt) {                            // kills in a row without taking a hit; bolts spend it, never earn it
-      combo++;
+      // a combo needs two kills in a row: the first kill only primes it, the second makes it 2
+      chain++;
+      if (chain >= 2) combo += chain === 2 ? 2 : 1;
       bestCombo = Math.max(bestCombo, combo);
     }
     hitStop = heavyHit ? 0.16 : 0.09;
@@ -2518,7 +2522,7 @@ function damagePlayer(e) {
   p.inv = 0.8;
   p.hurtAnim = 1;
   hurtT = 1;
-  combo = 0;
+  combo = 0; chain = 0;
   p.mendT = 0;                              // a hit breaks off any mend in progress
   stats.arrowsStreak = 0;
   shake = 0.45;
