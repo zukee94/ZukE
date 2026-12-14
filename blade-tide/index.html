@@ -12,6 +12,9 @@
   canvas { display: block; }
   #hud { position: fixed; inset: 0; pointer-events: none; }
   #wave { position: absolute; right: 20px; top: 18px; font-family: 'Cinzel', Georgia, serif; font-size: 16px; font-weight: 700; letter-spacing: 0.08em; color: #d8c9b0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+  #mend { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); font-family: 'Cinzel', Georgia, serif; font-size: 14px; letter-spacing: 0.06em; color: #e8d8b0; text-shadow: 0 1px 6px rgba(0,0,0,0.95); opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; }
+  #mend b { display: inline-block; padding: 1px 7px; border: 1px solid rgba(255,210,58,0.6); border-radius: 3px; margin-right: 6px; color: #ffd23a; }
+  #mend i { display: block; height: 3px; margin: 6px auto 0; width: 0; background: #ffd23a; box-shadow: 0 0 8px #ffb030; }
   #banner { position: absolute; left: 0; right: 0; top: 22%; text-align: center; opacity: 0; }
   #bt { font-family: 'Cinzel Decorative', Georgia, serif; font-size: clamp(28px, 6vw, 48px); font-weight: 900; letter-spacing: 0.06em; color: #e8d8c0; text-shadow: 0 0 18px rgba(160,0,0,0.8), 0 2px 10px rgba(0,0,0,0.9); }
   #vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(10,0,2,0.42) 100%); }
@@ -65,6 +68,7 @@
 <body>
 <div id="hud">
   <div id="wave"></div>
+  <div id="mend"><b>F</b> <span></span><i></i></div>
   <div id="banner"><div id="bt"></div></div>
   <div id="vig"></div>
   <div id="hurt"></div>
@@ -91,6 +95,9 @@ const SPIN_RECOVER = 0.18;
 const HEAVY_COOLDOWN = 0.5;
 // Ground slam timing: grab the shield off the back, hold it planted, then sling it back
 const SLAM_GRAB = 0.2, SLAM_HOLD = 0.2, SLAM_REC = 0.55;
+// Mending the shield with the combo (hold F): seconds per point, and how much a point
+// takes off a broken glass shield's rebuild time
+const MEND_TIME = 0.9, MEND_GLASS = 2;
 const JUMP_VEL = 10.5;           // about 2.3 m high
 const DOUBLE_JUMP_VEL = 9.5;    // second jump in mid-air, with a forward flip
 const GRAVITY = 24;
@@ -938,6 +945,10 @@ const boneMat = new THREE.MeshStandardMaterial({ color: 0xd8cfc0, roughness: 0.6
 const haloSprite = (color, opacity) => new THREE.SpriteMaterial({ map: DOT_TEX, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
 function makeHalo(mat, x, y, z) { const s = new THREE.Sprite(mat); s.position.set(x, y, z); return s; }
 const HALO_SIZE = 0.5;
+// The halo each unseen enemy wears: a flat glowing ring over its head, drawn through the fog
+const enemyRingGeo = new THREE.RingGeometry(0.3, 0.47, 28).rotateX(-Math.PI / 2);
+const ringMat = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+const huskRingMat = ringMat(0xb070ff), skitRingMat = ringMat(0xffa040), toadRingMat = ringMat(0x90e040), bloodRingMat = ringMat(0xff3030);
 
 const huskEyeMat = new THREE.MeshBasicMaterial({ color: 0xeaa8ff, fog: false });
 const huskHaloMat = haloSprite(0xa040e0, 0.28);
@@ -1003,7 +1014,7 @@ function slitEye(parent, geo, mat, x, y, z) {
 function bloodUp(mat, r, y, size) { mat.emissive.setHex(0x300000); addBloodAura(r, y, size); }
 
 // Brute: slow, heavy, takes three hits. Raises one club arm and rakes it down, switching arms.
-const HUSK = { name: 'husk', r: 0.55, range: 1.15, reach: 1.45, windup: 0.3, lungeTime: 0.28, recover: 0.35, attack: 'claw' };
+const HUSK = { name: 'husk', r: 0.55, range: 1.15, reach: 1.45, windup: 0.3, lungeTime: 0.28, recover: 0.35, attack: 'claw', haloY: 2.15 };
 function buildHusk(elite) {
   const mat = bodyMat(0x4c4270, elite);
   const cM = elite ? bloodGlowMat : crystalMat, eM = elite ? bloodEyeMat : huskEyeMat, hM = elite ? bloodHaloMat : huskHaloMat;
@@ -1035,7 +1046,7 @@ function buildHusk(elite) {
 }
 
 // Darter: fast, dies in one hit. Spreads its hooks, then pounces.
-const SKITTER = { name: 'skitter', r: 0.42, range: 1.5, windup: 0.2, lungeSpeed: 12, lungeTime: 0.18, recover: 0.25, attack: 'pounce' };
+const SKITTER = { name: 'skitter', r: 0.42, range: 1.5, windup: 0.2, lungeSpeed: 12, lungeTime: 0.18, recover: 0.25, attack: 'pounce', haloY: 1.0 };
 function buildSkitter(elite) {
   const mat = bodyMat(0x6a3a1e, elite);
   const gM = elite ? bloodGlowMat : emberMat, eM = elite ? bloodEyeMat : skitEyeMat, hM = elite ? bloodHaloMat : skitHaloMat;
@@ -1072,7 +1083,7 @@ function buildSkitter(elite) {
 }
 
 // Gulper: hops in, stops at a distance, gapes its jaw and lashes out its long tongue.
-const DUSKTOAD = { name: 'dusktoad', r: 0.5, range: 3.0, reach: 3.7, windup: 0.6, lungeTime: 0.7, recover: 0.6, attack: 'tongue', lashOut: 0.22, lashHold: 0.38 };
+const DUSKTOAD = { name: 'dusktoad', r: 0.5, range: 3.0, reach: 3.7, windup: 0.6, lungeTime: 0.7, recover: 0.6, attack: 'tongue', lashOut: 0.22, lashHold: 0.38, haloY: 1.55 };
 const pustuleMat = new THREE.MeshBasicMaterial({ color: 0x8aff30 });
 const tongueMat = new THREE.MeshLambertMaterial({ color: 0xc04060 });
 const tongueGeo = new THREE.CylinderGeometry(0.045, 0.06, 1, 6);
@@ -1133,7 +1144,7 @@ const orbHaloMat = new THREE.MeshBasicMaterial({ color: 0xff2a40, transparent: t
 
 // ================= HUD =================
 const $ = id => document.getElementById(id);
-const hud = { wave: $('wave'), banner: $('banner'), bt: $('bt'), hurt: $('hurt'), overlay: $('overlay') };
+const hud = { mend: $('mend'), wave: $('wave'), banner: $('banner'), bt: $('bt'), hurt: $('hurt'), overlay: $('overlay') };
 function showOverlay(html) { hud.overlay.innerHTML = html; hud.overlay.classList.remove('interactive'); hud.overlay.style.display = 'flex'; }
 function hideOverlay() { hud.overlay.classList.remove('interactive'); hud.overlay.style.display = 'none'; }
 
@@ -1538,13 +1549,40 @@ function updateShield(dt) {
     p.shieldRebuild -= dt;
     if (p.shieldRebuild <= 0) { p.shieldBroken = false; p.shieldPop = 1; p.obscure = 0; mapTimer = 0; }   // rebuilt, map clear again
   }
-  const want = !!(keys.ShiftLeft || keys.ShiftRight) && !p.shieldBroken && !p.heavy && !p.swinging && !p.aiming;
+  // Hold F to mend the shield with your combo: slow work, one combo point per mend,
+  // so every point spent here is a bolt or a bigger bomb you don't get to use
+  const needsMend = p.shieldBroken || p.obscure > 0.001;
+  p.mending = !!keys.KeyF && state === 'play' && combo > 0 && needsMend && !p.heavy && !p.swinging && !p.aiming && !p.blocking && !p.bombThrowT;
+  p.mendBlend = clamp(p.mendBlend + (p.mending ? 1 : -1) * dt / 0.25, 0, 1);
+  if (p.mending) {
+    p.mendT += dt;
+    if (Math.random() < dt * 14) { shieldG.getWorldPosition(tmpV); burst(tmpV.x, tmpV.y, tmpV.z, 0xffd23a, 2, 1.2); }
+    if (p.mendT >= MEND_TIME) {
+      p.mendT = 0;
+      combo--;
+      stats.mends++;
+      if (p.shieldBroken) p.shieldRebuild = Math.max(0.05, p.shieldRebuild - MEND_GLASS);   // glass: rebuilds sooner
+      else { p.obscure = Math.max(0, p.obscure - 1 / def.hits); mapTimer = 0; }           // wipes one hit's damage off the map
+      shieldG.getWorldPosition(tmpV);
+      burst(tmpV.x, tmpV.y, tmpV.z, 0xffe080, 12, 3);
+    }
+  } else p.mendT = 0;                    // letting go loses the mend in progress
+  const want = !!(keys.ShiftLeft || keys.ShiftRight) && !p.shieldBroken && !p.heavy && !p.swinging && !p.aiming && !p.mending;
   if (want && !p.blocking) { stats.shieldUses++; if (rs) rs.shieldUses++; }
   p.blocking = want;
   p.blockBlend = clamp(p.blockBlend + (want ? 1 : -1) * dt / def.raise, 0, 1);
   p.shieldPop = Math.max(0, p.shieldPop - dt * 2.5);
   mapTimer -= dt;
   if (mapTimer <= 0 && !p.shieldBroken) { drawShieldMap(); mapTimer = 0.1; }
+}
+// Shown only when the shield is damaged and you have a combo to spend on it
+let mendHintKey = '';
+function updateMendHint() {
+  const p = player, show = state === 'play' && combo > 0 && (p.shieldBroken || p.obscure > 0.001);
+  const label = !show ? '' : p.mending ? 'Mending… costs 1 combo each' : p.shieldBroken ? 'Hold to spend combo rebuilding the shield' : 'Hold to spend combo mending the map';
+  if (label !== mendHintKey) { mendHintKey = label; if (label) hud.mend.querySelector('span').textContent = label; }
+  hud.mend.style.opacity = show ? 1 : 0;
+  hud.mend.querySelector('i').style.width = (p.mending ? Math.round(p.mendT / MEND_TIME * 160) : 0) + 'px';
 }
 // Blocked hit: the shield takes it instead of your weapon
 function shieldHit(e) {
@@ -1594,7 +1632,9 @@ function slamPose() {
 }
 function placeShield() {
   const p = player;
-  const b = p.blockBlend * p.blockBlend * (3 - 2 * p.blockBlend);   // smoothstep
+  // raised in front for blocking, or held in front to work on it while mending (which doesn't block)
+  const raise = Math.max(p.blockBlend, p.shieldBroken ? 0 : p.mendBlend);
+  const b = raise * raise * (3 - 2 * raise);   // smoothstep
   shieldG.visible = !p.shieldBroken;
   shieldG.position.lerpVectors(SHIELD_BACK, SHIELD_FRONT, b);
   shieldG.rotation.set(0, Math.PI * b, 0.25 * Math.sin(b * Math.PI));
@@ -1659,7 +1699,7 @@ flagG.add(safeDome);
 let round = 0, roundStart = 0, safe = null, rs = null, stats = null;
 function newStats() {
   return { rounds: [], attacks: 0, firstAttack: null, lastAttack: null, shieldUses: 0, shieldHits: 0, glassBreaks: 0, maxObscure: 0,
-    slams: 0, arrows: 0, arrowsStreak: 0, maxArrowsStreak: 0, bombs: 0, bombKills: 0, biggestBomb: 0 };
+    slams: 0, arrows: 0, arrowsStreak: 0, maxArrowsStreak: 0, bombs: 0, bombKills: 0, biggestBomb: 0, mends: 0 };
 }
 function noteAttack() {
   stats.attacks++;
@@ -1732,7 +1772,7 @@ function updateFlagVisual() {
 // ---- Combo power: how your kill streak is spent ----
 const COMBOS = {
   bolts: { key: 'bolts', name: 'Lightning Bolts', lines: ['Each kill in a row stores a bolt in your quiver', 'Hold right mouse to aim, release to throw one', 'Every bolt kills whatever it hits'] },
-  bomb: { key: 'bomb', name: 'Combo Bomb', lines: ['Your kill streak floats as a big number over your head', 'Press right mouse to detonate all of it at once', 'The bigger the number, the wider the blast'] },
+  bomb: { key: 'bomb', name: 'Combo Bomb', lines: ['Your kill streak is a bomb carried over your head', 'Right mouse: throw it ahead; it lands, then blows', 'The bigger the number, the wider the blast'] },
 };
 let comboMode = 'bolts';
 const pick = { weapon: WEAPONS.long, shield: SHIELDS.round, combo: COMBOS.bolts };
@@ -1853,6 +1893,7 @@ function saveRunToLog() {
     comboBombs: s.bombs,
     biggestComboBomb: s.biggestBomb,
     comboBombKills: s.bombKills,
+    comboSpentMending: s.mends,
     shieldRaises: s.shieldUses,
     shieldHits: s.shieldHits,
     worstMapLossPct: Math.round(s.maxObscure * 100),
@@ -1883,6 +1924,7 @@ function showDeathScreen() {
     ['Combo power', COMBOS[comboMode].name],
     ...(comboMode === 'bomb' ? [['Combo bombs set off', s.bombs], ['Biggest bomb', s.biggestBomb], ['Kills by combo bombs', s.bombKills]]
       : [['Bolts thrown', s.arrows], ['Most bolts between combo resets', s.maxArrowsStreak]]),
+    ['Combo spent mending the shield', s.mends],
     ['Times the shield was raised', s.shieldUses], ['Hits taken on the shield', s.shieldHits],
     ['Worst map loss', pct(s.maxObscure)], ['Times the glass shield shattered', s.glassBreaks],
   ];
@@ -1909,6 +1951,7 @@ const tmpV = new THREE.Vector3();
 
 function init() {
   whipRope.ready = false;
+  if (thrown) { if (thrown.ring) scene.remove(thrown.ring); freeBomb(thrown); thrown = null; }
   for (const e of enemies) dropEnemy(e);
   for (const p of particles) scene.remove(p.m);
   for (const o of orbs) scene.remove(o.g);
@@ -1918,7 +1961,7 @@ function init() {
   for (const s of plumeSegs) { s.a = s.w = s.z = s.wz = 0; }
   player = {
     y: 0, vy: 0, grounded: true, landT: 0, heavy: null, heavyCd: 0, stab: 0, thrust: 0,
-    aiming: false, aimBlend: 0, boltCd: 0, throwT: 0, jumps: 0, flipT: 0,
+    aiming: false, aimBlend: 0, boltCd: 0, throwT: 0, bombThrowT: 0, mending: false, mendT: 0, mendBlend: 0, jumps: 0, flipT: 0,
     blocking: false, blockBlend: 0, obscure: 0, shieldBroken: false, shieldRebuild: 0, shieldPop: 0, whipBuf: 0,
     spinYaw: 0, sTrailA: 0, sFrom: 0, sTo: 0,
     px: 0, pz: 0, pvf: 0, prevYaw: 0,
@@ -2099,85 +2142,148 @@ function throwBolt() {
   shake = Math.max(shake, 0.06);
   burst(_bs.x, _bs.y, _bs.z, 0xffd23a, 5, 2);
 }
-// ---- Combo Bomb: the whole streak goes off at once around you ----
-// Radius grows with the counter: 1 kill = 3.4 m, 10 = 11.5 m, capped at 16 m.
+// ---- Combo Bomb: your kill streak is a bomb you carry over your head and throw ----
+// The character reaches up, grabs it and throws it a few metres ahead. It lands, the
+// fuse burns down while the blast ring shows how far it will reach, then it goes off.
+// Radius grows with the number: 1 kill = 3.4 m, 10 = 11.5 m, capped at 16 m.
 const BOMB_R0 = 2.5, BOMB_PER = 0.9, BOMB_MAX = 16;
+const BOMB_GRAB = 0.14, BOMB_FLIGHT = 0.5, BOMB_FUSE = 0.65, BOMB_THROW = 4.5, BOMB_ARM = 0.42;
 const bombRadius = n => Math.min(BOMB_MAX, BOMB_R0 + n * BOMB_PER);
-let bombPop = 0, bombN = 0;
+const bombScale = n => 0.8 + Math.min(1.2, n * 0.06);
+const bombBodyGeo = new THREE.IcosahedronGeometry(0.3, 1);
+const bombCapGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.1, 8);
+const bombFuseGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.22, 5).translate(0, 0.11, 0);
+const bombCapMat = new THREE.MeshLambertMaterial({ color: 0x9a7a48, flatShading: true });
+const bombFuseMat = new THREE.MeshLambertMaterial({ color: 0x6a5030 });
+const bombSparkMat = new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xffb030, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+// A round black bomb with a brass cap, a lit fuse, and the count painted big across it
+function makeBomb() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshLambertMaterial({ color: 0x241a1e, emissive: 0x140400, flatShading: true });
+  g.add(new THREE.Mesh(bombBodyGeo, bodyMat));
+  const cap = new THREE.Mesh(bombCapGeo, bombCapMat);
+  cap.position.y = 0.3;
+  g.add(cap);
+  const fuse = new THREE.Mesh(bombFuseGeo, bombFuseMat);
+  fuse.position.y = 0.34; fuse.rotation.z = 0.45;
+  g.add(fuse);
+  const spark = new THREE.Sprite(bombSparkMat);
+  spark.position.set(-0.1, 0.54, 0);
+  g.add(spark);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 128;
+  const tex = new THREE.CanvasTexture(canvas);
+  const num = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  num.renderOrder = 10;
+  num.scale.set(0.9, 0.45, 1);
+  g.add(num);
+  return { g, bodyMat, spark, num, canvas, tex, shown: -1 };
+}
+function paintBombNumber(b, n) {
+  if (b.shown === n) return;
+  b.shown = n;
+  const g = b.canvas.getContext('2d'), heat = Math.min(1, n / 15);
+  g.clearRect(0, 0, 256, 128);
+  g.font = '900 100px Cinzel, Georgia, serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 12; g.strokeStyle = 'rgba(30,4,0,0.95)';
+  g.fillStyle = `rgb(255,${Math.round(220 - 150 * heat)},${Math.round(70 - 50 * heat)})`;   // gold, heating to red
+  g.strokeText(String(n), 128, 70); g.fillText(String(n), 128, 70);
+  b.tex.needsUpdate = true;
+}
+function freeBomb(b) { scene.remove(b.g); b.bodyMat.dispose(); b.num.material.dispose(); b.tex.dispose(); }
+// the bomb you carry (only shown with the Combo Bomb, once you have a streak)
+const heldBomb = makeBomb();
+heldBomb.g.visible = false;
+scene.add(heldBomb.g);
+let thrown = null;          // the bomb in the air / on the ground, if any
 function comboBomb() {
   const p = player;
-  if (state !== 'play' || p.boltCd > 0) return;
-  if (combo <= 0) { burst(p.x, 2.7, p.z, 0x6a6050, 6, 2); p.boltCd = 0.3; return; }   // nothing stored yet
-  const n = combo, R = bombRadius(n);
-  combo = 0;
-  p.boltCd = 0.5;
-  swingId++;
+  if (state !== 'play' || thrown || p.bombThrowT > 0) return;
+  if (combo <= 0) { burst(p.x, 2.7, p.z, 0x6a6050, 6, 2); return; }   // nothing to throw yet
+  const n = combo, f = fwd(camYaw);
+  combo = 0;                                   // the streak leaves your head with the bomb
   noteAttack();
   stats.bombs++;
   stats.biggestBomb = Math.max(stats.biggestBomb, n);
+  p.bombThrowT = BOMB_ARM;
+  p.faceYaw = camYaw;
+  const b = makeBomb();
+  paintBombNumber(b, n);
+  b.g.position.copy(heldBomb.g.position);
+  b.g.scale.setScalar(bombScale(n));
+  scene.add(b.g);
+  thrown = { ...b, n, R: bombRadius(n), phase: 'grab', t: 0, from: new THREE.Vector3(), to: new THREE.Vector3(p.x + f.x * BOMB_THROW, 0.3, p.z + f.z * BOMB_THROW), ring: null };
+}
+function updateThrownBomb(dt) {
+  const b = thrown;
+  if (!b) return;
+  const p = player;
+  b.t += dt;
+  b.spark.scale.setScalar(0.25 + Math.random() * 0.2);
+  if (b.phase === 'grab') {
+    // the hand closes on it overhead: it rides up with the arm, then leaves
+    b.g.position.set(p.x, p.y + 2.5 + bombScale(b.n) * 0.3, p.z);
+    if (b.t >= BOMB_GRAB) { b.phase = 'fly'; b.t = 0; b.from.copy(b.g.position); }
+  } else if (b.phase === 'fly') {
+    const k = Math.min(1, b.t / BOMB_FLIGHT);
+    b.g.position.lerpVectors(b.from, b.to, k);
+    b.g.position.y += Math.sin(k * Math.PI) * 1.4;
+    b.g.rotation.x += dt * 9;
+    if (k >= 1) {
+      b.phase = 'fuse'; b.t = 0;
+      b.g.rotation.set(0, 0, 0);
+      burst(b.to.x, 0.15, b.to.z, 0x5a4a44, 10, 3);
+      // only now, with the bomb on the ground, does its blast range show
+      b.ring = new THREE.Mesh(shockGeo, new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      b.ring.position.set(b.to.x, 0.05, b.to.z);
+      b.ring.scale.setScalar(b.R);
+      scene.add(b.ring);
+    }
+  } else {
+    // fuse burning down: the bomb throbs and flashes faster and faster
+    const k = b.t / BOMB_FUSE, beat = Math.sin(b.t * (14 + k * 40)) > 0;
+    b.bodyMat.emissive.setHex(beat ? 0x902000 : 0x140400);
+    b.g.scale.setScalar(bombScale(b.n) * (1 + k * 0.25 + (beat ? 0.05 : 0)));
+    b.ring.material.opacity = 0.2 + k * 0.4 + (beat ? 0.1 : 0);
+    if (b.t >= BOMB_FUSE) { explodeBomb(b); scene.remove(b.ring); b.ring.material.dispose(); freeBomb(b); thrown = null; }
+  }
+}
+function explodeBomb(b) {
+  const c = b.to, n = b.n, R = b.R;
+  swingId++;
   let killed = 0;
   for (const e of enemies) {
     if (e.state === 'dying' || e.state === 'spawn') continue;
-    if (Math.hypot(e.x - p.x, e.z - p.z) - e.r <= R) {
+    if (Math.hypot(e.x - c.x, e.z - c.z) - e.r <= R) {
       hitEnemy(e, true);                       // the blast kills, but (like bolts) doesn't add to the combo
-      const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
+      const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz) || 1;
       e.vx = dx / d * 16; e.vz = dz / d * 16;
       killed++;
     }
   }
   stats.bombKills += killed;
-  const mk = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const mk = col => new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const ring = new THREE.Mesh(shockGeo, mk(0xffb030)), disc = new THREE.Mesh(shockDiscGeo, mk(0xff5010));
-  ring.position.set(p.x, 0.06, p.z); disc.position.set(p.x, 0.04, p.z);
+  ring.position.set(c.x, 0.06, c.z); disc.position.set(c.x, 0.04, c.z);
   scene.add(ring, disc);
   shocks.push({ ring, disc, R, life: 0.55, max: 0.55 });
-  burst(p.x, 2.7, p.z, 0xffd23a, 20 + Math.min(40, n * 3), 6 + R * 0.4);
-  burst(p.x, 0.3, p.z, 0xff7a30, 16 + Math.min(30, n * 2), 4 + R * 0.5);
+  burst(c.x, 0.8, c.z, 0xffd23a, 24 + Math.min(40, n * 3), 6 + R * 0.4);
+  burst(c.x, 0.3, c.z, 0xff7a30, 16 + Math.min(30, n * 2), 4 + R * 0.5);
+  burst(c.x, 0.5, c.z, 0x2a2024, 14, 5);
   shake = Math.max(shake, Math.min(0.9, 0.3 + n * 0.05));
   hitStop = 0.12; fovKick = 6;
-  bombPop = 1; bombN = n;          // the number swells and fades as it goes off
 }
-// The counter: a big number floating over your head (only with the Combo Bomb)
-const counterCanvas = document.createElement('canvas');
-counterCanvas.width = 256; counterCanvas.height = 128;
-const counterTex = new THREE.CanvasTexture(counterCanvas);
-const counterSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: counterTex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-counterSprite.renderOrder = 10;
-counterSprite.visible = false;
-scene.add(counterSprite);
-// and a faint ring on the ground showing how far the blast would reach right now
-const bombPreview = new THREE.Mesh(shockGeo, new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-bombPreview.visible = false;
-scene.add(bombPreview);
-let counterShown = -1;
 function updateComboCounter(dt) {
-  const p = player, on = comboMode === 'bomb' && state !== 'over' && (combo > 0 || bombPop > 0);
-  bombPop = Math.max(0, bombPop - dt * 2.5);
-  counterSprite.visible = on;
-  bombPreview.visible = comboMode === 'bomb' && combo > 0 && state === 'play';
-  if (!on) return;
-  const n = combo > 0 ? combo : bombN;
-  if (n !== counterShown) {
-    counterShown = n;
-    const g = counterCanvas.getContext('2d'), heat = Math.min(1, n / 15);
-    g.clearRect(0, 0, 256, 128);
-    g.font = '900 104px Cinzel, Georgia, serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 10; g.strokeStyle = 'rgba(40,6,0,0.9)';
-    g.fillStyle = `rgb(255,${Math.round(220 - 150 * heat)},${Math.round(70 - 50 * heat)})`;   // gold, heating to red
-    const txt = String(n);
-    g.strokeText(txt, 128, 68); g.fillText(txt, 128, 68);
-    counterTex.needsUpdate = true;
-  }
-  const s = (0.9 + Math.min(1.3, n * 0.07)) * (1 + bombPop * 0.8);
-  counterSprite.scale.set(s * 2, s, 1);
-  counterSprite.position.set(p.x, p.y + 2.6 + s * 0.3, p.z);
-  counterSprite.material.opacity = combo > 0 ? 1 : bombPop;
-  if (bombPreview.visible) {
-    bombPreview.position.set(p.x, 0.05, p.z);
-    bombPreview.scale.setScalar(bombRadius(n));
-    bombPreview.material.opacity = 0.12 + Math.sin(t * 4) * 0.04;
-  }
+  const p = player, h = heldBomb;
+  h.g.visible = comboMode === 'bomb' && combo > 0 && state !== 'over' && !(thrown && thrown.phase === 'grab');
+  if (!h.g.visible) return;
+  paintBombNumber(h, combo);
+  const s = bombScale(combo);
+  h.g.scale.setScalar(s);
+  h.g.position.set(p.x, p.y + 2.5 + s * 0.3 + Math.sin(t * 2.5) * 0.05, p.z);
+  h.g.rotation.y = Math.sin(t * 0.8) * 0.3;
+  h.spark.scale.setScalar(0.2 + Math.random() * 0.15);
 }
 function segDist3(c, a, b) {
   const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, l2 = abx * abx + aby * aby + abz * abz;
@@ -2413,6 +2519,7 @@ function damagePlayer(e) {
   p.hurtAnim = 1;
   hurtT = 1;
   combo = 0;
+  p.mendT = 0;                              // a hit breaks off any mend in progress
   stats.arrowsStreak = 0;
   shake = 0.45;
   hitStop = 0.1;
@@ -2491,7 +2598,7 @@ function update(dt) {
   const moving = mf !== 0 || mr !== 0;
   let mvx = 0, mvz = 0;
   if (moving) { const l = Math.hypot(mf, mr); mvx = (f.x * mf + r.x * mr) / l; mvz = (f.z * mf + r.z * mr) / l; }
-  const spd = PLAYER_SPEED * (p.heavy ? 0.25 : p.swinging ? 0.55 : p.aiming ? 0.6 : p.blocking ? shieldDef.slow : 1);
+  const spd = PLAYER_SPEED * (p.heavy ? 0.25 : p.swinging ? 0.55 : p.aiming ? 0.6 : p.mending ? 0.3 : p.blocking ? shieldDef.slow : 1);
   p.x += mvx * spd * dt + p.kbx * dt;
   p.z += mvz * spd * dt + p.kbz * dt;
   p.kbx *= Math.pow(0.002, dt); p.kbz *= Math.pow(0.002, dt);
@@ -2544,6 +2651,7 @@ function update(dt) {
   p.aimBlend = lerp(p.aimBlend, p.aiming ? 1 : 0, Math.min(1, dt * 10));
   p.boltCd = Math.max(0, p.boltCd - dt);
   p.throwT = Math.max(0, p.throwT - dt);
+  p.bombThrowT = Math.max(0, p.bombThrowT - dt);
 
   // Swing and hit detection (on the ground plane, from the right shoulder)
   const fr = right(p.faceYaw);
@@ -2661,6 +2769,11 @@ function update(dt) {
     const kick = p.throwT > 0 ? p.throwT / 0.15 : 0;      // small recoil after a throw
     p.bladeYaw = lerp(p.bladeYaw, angDiff(p.faceYaw, yawTo), Math.min(1, dt * 25));
     p.bladePitch = lerp(p.bladePitch, pitchTo + kick * 0.5, Math.min(1, dt * 25));
+  } else if (p.bombThrowT > 0) {
+    // Bomb throw: reach straight up to the bomb overhead, then hurl it forward
+    const k = 1 - p.bombThrowT / BOMB_ARM, up = BOMB_GRAB / BOMB_ARM;
+    p.bladeYaw = lerp(p.bladeYaw, 0, Math.min(1, dt * 20));
+    p.bladePitch = k < up ? lerp(-1.1, 2.6, easeOut(k / up)) : lerp(2.6, 0.1, easeOut((k - up) / (1 - up)));
   } else {
     // Relaxed idle: arm hangs low at the side, wrist cocked so the blade angles
     // forward and down with the tip near the ground; it sways a little as you walk
@@ -2668,8 +2781,9 @@ function update(dt) {
     p.bladePitch = lerp(p.bladePitch, -1.1 + Math.sin(p.walkPhase) * 0.12 * p.moveAmt, Math.min(1, dt * 8));
   }
   // Wrist joint: bent in the idle pose, straight for every attack
-  const wristTarget = !p.swinging && !p.heavy && !p.aiming ? 0.75 : 0;
+  const wristTarget = !p.swinging && !p.heavy && !p.aiming && !p.bombThrowT ? 0.75 : 0;
   updateBolts(dt);
+  updateThrownBomb(dt);
   p.wristPitch = lerp(p.wristPitch || 0, wristTarget, Math.min(1, dt * (wristTarget ? 8 : 40)));
 
   // Shown sword length: snaps down when broken, grows smoothly when healed
@@ -3058,6 +3172,29 @@ function render() {
     const dist = Math.hypot(e.x - p.x, e.z - p.z);
     e.g.visible = dist < ENEMY_FOG_FAR + 1;    // fully lost in the fog: skip drawing it
     const far = Math.max(0, dist - 6);
+    // Unseen until they strike: a floating halo is all that marks each one. The body
+    // shimmers into view as it winds up an attack (or is hit), and fades out again after.
+    if (!e.ring) {
+      e.ring = new THREE.Mesh(enemyRingGeo, e.elite ? bloodRingMat : e.T === HUSK ? huskRingMat : e.T === SKITTER ? skitRingMat : toadRingMat);
+      e.ring.position.y = e.T.haloY;
+      e.ring.renderOrder = 2;
+      e.g.add(e.ring);
+      e.reveal = 0;
+      e.mat.transparent = true;
+    }
+    const seen = e.state === 'windup' || e.state === 'lunge' || e.state === 'recover' || e.state === 'dying' || e.hurtT > 0 || e.flash > 0;
+    const was = e.reveal;
+    e.reveal = clamp(e.reveal + (seen ? frameDt * 9 : -frameDt * 2.2), 0, 1);
+    if (was < 0.02 && e.reveal >= 0.02 && e.g.visible) burst(e.x, e.T.haloY * 0.6, e.z, e.elite ? 0xff3030 : e.T === HUSK ? 0xb070ff : e.T === SKITTER ? 0xffa040 : 0x90e040, 10, 2.5);
+    const rv = e.reveal;
+    e.rig.visible = rv > 0.01;
+    e.rig.scale.multiplyScalar(0.7 + 0.3 * easeOut(rv));
+    e.mat.opacity = rv;
+    e.mat.depthWrite = rv > 0.95;
+    const ringS = (1 - rv) * (1.25 + far * 0.06) * (e.T === HUSK ? 1.15 : e.T === SKITTER ? 0.85 : 1);
+    e.ring.visible = ringS > 0.02;
+    e.ring.scale.setScalar(Math.max(0.001, ringS));
+    e.ring.position.y = e.T.haloY + Math.sin(t * 2.2 + e.x) * 0.07 + (e.state === 'chase' ? e.rig.position.y : 0);
     e.halo.scale.setScalar(HALO_SIZE * glow * (1 + far * 0.12));
     // Eyes: blink now and then, narrow when hurt, widen when winding up an attack
     if (e.blinkNext === undefined) { e.blinkNext = 1 + Math.random() * 3; e.blinkT = 0; }
@@ -3099,6 +3236,7 @@ function render() {
   hud.wave.textContent = '';   // no counters during play; they appear on the death screen
   hud.banner.style.opacity = banner ? Math.min(1, banner.t * 2) : 0;
   hud.hurt.style.opacity = hurtT;
+  updateMendHint();
 
   renderer.render(scene, camera);
 }
@@ -3131,7 +3269,8 @@ function controlsHTML() {
     row('<span class="wasd"><kbd class="w">W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>', 'Move') +
     row(mouseSvg('look'), 'Turn the camera') +
     row(mouseSvg('left'), 'Tap to swing &middot; hold to charge a 360&deg; spin, release to unleash<br><span class="sub">Hold in mid-air: ground slam</span>') +
-    row(mouseSvg('right'), 'Lightning Bolts: hold to aim, release to hurl a bolt<br><span class="sub">Combo Bomb: press to blast your whole kill streak at once</span>') +
+    row(mouseSvg('right'), 'Lightning Bolts: hold to aim, release to hurl a bolt<br><span class="sub">Combo Bomb: press to throw your kill streak as a bomb</span>') +
+    row('<kbd>F</kbd>', 'Hold to mend your shield with your combo<br><span class="sub">Slow, and each mend spends a point you could have thrown</span>') +
     row('<kbd class="wide">Shift</kbd>', 'Hold to raise your shield<br><span class="sub">Blocks attacks from the front. The map on its face shows nearby enemies and the way to the flag</span>') +
     row('<kbd class="wide">Space</kbd>', 'Jump') +
     row('<kbd>Esc</kbd>', 'Pause') +
