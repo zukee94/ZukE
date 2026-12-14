@@ -1,0 +1,3016 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blade Tide V2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@500;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c12; overflow: hidden; font-family: 'IM Fell English', Georgia, 'Times New Roman', serif; color: #e8e6df; user-select: none; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #wave { position: absolute; right: 20px; top: 18px; font-family: 'Cinzel', Georgia, serif; font-size: 16px; font-weight: 700; letter-spacing: 0.08em; color: #d8c9b0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+  #banner { position: absolute; left: 0; right: 0; top: 22%; text-align: center; opacity: 0; }
+  #bt { font-family: 'Cinzel Decorative', Georgia, serif; font-size: clamp(28px, 6vw, 48px); font-weight: 900; letter-spacing: 0.06em; color: #e8d8c0; text-shadow: 0 0 18px rgba(160,0,0,0.8), 0 2px 10px rgba(0,0,0,0.9); }
+  #vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(10,0,2,0.42) 100%); }
+  #hurt { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 45%, rgba(255,0,0,0.55) 100%); opacity: 0; }
+  #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(8,8,12,0.62); padding: 16px; box-sizing: border-box; }
+  #overlay h1 { margin: 0 0 14px; font-family: 'Cinzel Decorative', Georgia, serif; font-size: clamp(36px, 8vw, 68px); font-weight: 900; letter-spacing: 0.04em; color: #d81e1e; text-shadow: 0 0 26px #a00000, 0 3px 0 #2a0000; }
+  #overlay p { margin: 6px auto; font-size: 19px; color: #d8c9b0; max-width: 640px; }
+  #overlay .controls { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+  #overlay .crow { display: flex; align-items: center; gap: 16px; }
+  #overlay .ckeys { width: 130px; display: flex; justify-content: flex-end; flex-shrink: 0; }
+  #overlay .clbl { text-align: left; font-style: italic; color: #b8a890; font-size: 16px; line-height: 1.3; max-width: 340px; }
+  #overlay .clbl .sub { font-size: 14px; color: #8a7d68; }
+  #overlay .wasd { display: grid; grid-template-columns: repeat(3, 28px); gap: 4px; }
+  #overlay .wasd .w { grid-column: 2; grid-row: 1; }
+  #overlay .wasd kbd:not(.w) { grid-row: 2; }
+  #overlay kbd { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 13px; color: #e8d8c0; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #8a7a62; border-bottom-width: 3px; border-radius: 5px; background: linear-gradient(#2c2228, #17111a); box-shadow: 0 2px 6px rgba(0,0,0,0.6); }
+  #overlay kbd.wide { min-width: 112px; }
+  #overlay .go { margin-top: 26px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.12em; color: #f0e2c8; }
+  /* Round screen: pick a weapon and a shield */
+  #overlay.interactive { pointer-events: auto; }
+  #overlay .pick, #overlay .death { width: 100%; max-width: 1120px; max-height: 100%; overflow-y: auto; padding: 8px; box-sizing: border-box; }
+  #overlay h2 { margin: 0 0 4px; font-family: 'Cinzel Decorative', Georgia, serif; font-size: clamp(28px, 5vw, 46px); font-weight: 900; color: #d81e1e; text-shadow: 0 0 22px #a00000; }
+  #overlay .hint { margin: 0 auto 6px; font-style: italic; color: #b8a890; }
+  #overlay .plabel { margin: 14px 0 8px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.18em; font-size: 14px; color: #9a8d78; text-transform: uppercase; }
+  #overlay .prow { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  #overlay .card { width: 230px; padding: 12px 14px; box-sizing: border-box; text-align: left; cursor: pointer; border: 1px solid #4a3a30; border-radius: 8px; background: rgba(20, 12, 14, 0.88); transition: border-color 0.15s, box-shadow 0.15s; }
+  #overlay .card:hover { border-color: #9a7a48; }
+  #overlay .card.sel { border-color: #d81e1e; box-shadow: 0 0 18px rgba(216, 30, 30, 0.45); background: rgba(44, 10, 14, 0.92); }
+  #overlay .card .icon { height: 72px; display: flex; align-items: center; justify-content: center; }
+  #overlay .card h3 { margin: 6px 0 6px; font-family: 'Cinzel', Georgia, serif; font-size: 17px; color: #f0e2c8; }
+  #overlay .card ul { margin: 0; padding-left: 18px; font-size: 15px; line-height: 1.3; color: #b8a890; }
+  #overlay .begin { margin-top: 20px; padding: 10px 30px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 18px; letter-spacing: 0.12em; color: #f0e2c8; background: linear-gradient(#5a1018, #2a0608); border: 1px solid #d81e1e; border-radius: 6px; }
+  #overlay .begin:hover { box-shadow: 0 0 16px rgba(216, 30, 30, 0.6); }
+  #overlay .secret { margin: 16px auto 0; padding: 12px 16px; max-width: 460px; border: 1px dashed #9a7a48; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #d8c9b0; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  #overlay .secret[hidden] { display: none; }
+  #overlay .secret input { width: 70px; margin: 0 6px; padding: 3px 6px; font: inherit; color: #f0e2c8; background: #1a1012; border: 1px solid #6a5a48; border-radius: 4px; }
+  #overlay .secret button { padding: 4px 16px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; background: #3a1418; border: 1px solid #9a7a48; border-radius: 4px; }
+  /* Death screen: everything that was tracked */
+  #overlay .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 32px; max-width: 680px; margin: 6px auto 10px; text-align: left; }
+  #overlay .stats div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 17px; color: #b8a890; }
+  #overlay .stats b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; white-space: nowrap; }
+  #overlay .logged { font-size: 15px; font-style: italic; color: #9a8d78; }
+  #overlay table { margin: 8px auto; border-collapse: collapse; font-size: 15px; color: #d8c9b0; }
+  #overlay th { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 13px; letter-spacing: 0.06em; color: #9a8d78; }
+  #overlay th, #overlay td { padding: 5px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+  @media (max-width: 640px) { #overlay .stats { grid-template-columns: 1fr; } #overlay .card { width: 100%; } }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="wave"></div>
+  <div id="banner"><div id="bt"></div></div>
+  <div id="vig"></div>
+  <div id="hurt"></div>
+  <div id="overlay"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ================= Tuning =================
+const MAX_HP = 100;
+const HOLD_TIME = 0.2;          // LMB held this long turns a swing into a charged attack
+const BOLT_SPEED = 38;          // RMB ranged mode: thrown stripe bolts
+const BOLT_COOLDOWN = 0.22;
+const SWING_TIME = 0.2;
+const SWING_ARC = Math.PI;
+const SWING_COOLDOWN = 0.1;
+const ORBS_PER_KILL = 6;        // only red "blood" enemies drop orbs; together they heal one enemy hit's worth
+const ELITE_CHANCE = 0.09;      // share of enemies that are blood enemies
+const SPIN_MIN_CHARGE = 0.25;   // RMB: hold to charge a 360° spin, release to spin
+const SPIN_FULL_CHARGE = 0.8;   // a fully charged spin hits twice (kills)
+const SPIN_TIME = 0.32;
+const SPIN_RECOVER = 0.18;
+const HEAVY_COOLDOWN = 0.5;
+const JUMP_VEL = 10.5;           // about 2.3 m high
+const DOUBLE_JUMP_VEL = 9.5;    // second jump in mid-air, with a forward flip
+const GRAVITY = 24;
+const PLAYER_SPEED = 6.5;
+const MOUSE_SENS = 0.0025;
+const CAM_DIST = 6;
+const ARM = 0.5;                // shoulder to hand
+const GUARD = 0.12;             // hand to blade start
+
+// ================= Helpers =================
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
+const fwd = yaw => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
+const right = yaw => ({ x: Math.cos(yaw), z: -Math.sin(yaw) });
+function mesh(geo, mat, x = 0, y = 0, z = 0, shadow = true) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; return m; }
+function limb(w, h, d, mat) { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, -h / 2, 0); const m = new THREE.Mesh(g, mat); m.castShadow = true; return m; }
+
+// ================= Renderer / scene =================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+const scene = new THREE.Scene();
+// Thick fog closing in around the player: the world fades out a few metres away
+const HORIZON = new THREE.Color(0x40262a);
+scene.background = HORIZON.clone();
+scene.fog = new THREE.Fog(HORIZON, 7, 21);   // fully clear around you, then thickening fast
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 220);
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// ================= Twilight meadow (endless) =================
+// Blood-red light from a low red moon, dim sky light from above
+const SUN_DIR = new THREE.Vector3(1, 0.35, -0.45).normalize();
+scene.add(new THREE.HemisphereLight(0x9a7a96, 0x30201c, 1.0));
+const sun = new THREE.DirectionalLight(0xff5a40, 1.15);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 90 });
+scene.add(sun, sun.target);
+const moonLight = new THREE.DirectionalLight(0x6070b0, 0.4);
+moonLight.position.set(-10, 12, 8);
+scene.add(moonLight);
+
+// Sky dome with a warm glow where the sun has just set, plus stars
+const skyGroup = new THREE.Group();
+scene.add(skyGroup);
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(180, 32, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      top: { value: new THREE.Color(0x07060c) },
+      horizon: { value: HORIZON },
+      glowCol: { value: new THREE.Color(0xb01810) },
+      sunDir: { value: new THREE.Vector3(SUN_DIR.x, 0.02, SUN_DIR.z).normalize() },
+    },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform vec3 top; uniform vec3 horizon; uniform vec3 glowCol; uniform vec3 sunDir;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = max(d.y, 0.0);
+        vec3 col = mix(horizon, top, pow(h, 1.3) * 0.75);   // fog swallows most of the sky
+        float g = pow(max(dot(d, sunDir), 0.0), 5.0) * pow(1.0 - h, 3.0);
+        col += glowCol * g * 0.45;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  })
+);
+skyGroup.add(sky);
+{
+  const n = 500, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, y = 0.15 + Math.random() * 0.85, rr = Math.sqrt(1 - y * y);
+    pos.set([Math.cos(a) * rr * 170, y * 170, Math.sin(a) * rr * 170], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  skyGroup.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffd8d8, size: 1.4, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.15 })));
+}
+// A blood moon hanging low over the horizon, drawn like the real one:
+// dark "seas", craters lit from one side, darker edges and fine surface grain
+function makeMoonTexture() {
+  const S = 512, C = S / 2, R = 120;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  const rnd = seeded(7, 3);
+  // atmospheric glow around the disk
+  const halo = g.createRadialGradient(C, C, R * 0.9, C, C, C);
+  halo.addColorStop(0, 'rgba(190,70,50,0.35)'); halo.addColorStop(0.4, 'rgba(150,40,30,0.12)'); halo.addColorStop(1, 'rgba(120,20,15,0)');
+  g.fillStyle = halo; g.fillRect(0, 0, S, S);
+  g.save();
+  g.beginPath(); g.arc(C, C, R, 0, Math.PI * 2); g.clip();
+  // base surface, dimmer toward the edge
+  const base = g.createRadialGradient(C - 20, C - 24, 10, C, C, R);
+  base.addColorStop(0, '#e9b9a0'); base.addColorStop(0.65, '#c98a72'); base.addColorStop(1, '#7c4a3c');
+  g.fillStyle = base; g.fillRect(0, 0, S, S);
+  // maria: large soft dark patches built from many faint blobs
+  g.filter = 'blur(7px)';                       // seas have soft, smeared edges
+  for (const [mx, my, ms] of [[-35, -30, 38], [20, -45, 30], [35, 5, 34], [-10, 25, 26], [-50, 20, 20], [10, 55, 18]]) {
+    for (let k = 0; k < 45; k++) {
+      const a = rnd() * Math.PI * 2, d = rnd() * ms;
+      g.fillStyle = 'rgba(70,32,26,0.09)';
+      g.beginPath(); g.arc(C + mx + Math.cos(a) * d, C + my + Math.sin(a) * d, 6 + rnd() * 14, 0, Math.PI * 2); g.fill();
+    }
+  }
+  g.filter = 'none';
+  // craters: mostly tiny, faint floors with a lit rim on one side and a shadowed rim on the other
+  for (let i = 0; i < 140; i++) {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * (R - 4);
+    const x = C + Math.cos(a) * d, y = C + Math.sin(a) * d, r = 0.8 + Math.pow(rnd(), 4) * 9;
+    g.fillStyle = 'rgba(60,26,20,0.12)';
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.lineWidth = Math.max(0.6, r * 0.2);
+    g.strokeStyle = 'rgba(255,225,205,0.1)';
+    g.beginPath(); g.arc(x, y, r, Math.PI * 0.1, Math.PI * 0.9); g.stroke();
+    g.strokeStyle = 'rgba(40,15,12,0.14)';
+    g.beginPath(); g.arc(x, y, r, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+  }
+  // soft shading so it reads as a sphere
+  const shade = g.createLinearGradient(C - R, C - R, C + R, C + R);
+  shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(20,0,0,0.35)');
+  g.fillStyle = shade; g.fillRect(0, 0, S, S);
+  g.restore();
+  // fine grain over the disk
+  const img = g.getImageData(0, 0, S, S), px = img.data;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    if ((x - C) ** 2 + (y - C) ** 2 > R * R) continue;
+    const i = (y * S + x) * 4, n = (rnd() - 0.5) * 16;
+    px[i] = clamp(px[i] + n, 0, 255); px[i + 1] = clamp(px[i + 1] + n, 0, 255); px[i + 2] = clamp(px[i + 2] + n, 0, 255);
+  }
+  g.putImageData(img, 0, 0);
+  return new THREE.CanvasTexture(c);
+}
+// Moons: one hangs in the sky from the start; each time a new kind of enemy joins the
+// tide, another moon rises from the horizon in front of you instead of a text banner.
+const MOON_TEX = makeMoonTexture();
+const MOON_TINTS = [0xffffff, 0xffc8b8, 0xffa898, 0xffe2d2];
+const moons = [];
+function moonPos(m) {
+  const ce = Math.cos(m.el);
+  m.s.position.set(Math.cos(m.az) * ce * 160, Math.sin(m.el) * 160, Math.sin(m.az) * ce * 160);
+}
+function addMoon(az, el, size, tint, rising) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: MOON_TEX, color: tint, fog: false, depthWrite: false, transparent: true, opacity: 0.45 }));
+  s.material.rotation = Math.random() * Math.PI * 2;      // each moon shows a different face
+  s.scale.setScalar(size);
+  skyGroup.add(s);
+  const m = { s, az, el: rising ? -0.18 : el, targetEl: el, riseT: rising ? 0 : -1 };
+  moonPos(m);
+  moons.push(m);
+  return m;
+}
+addMoon(Math.atan2(SUN_DIR.z, SUN_DIR.x), 0.2, 60, MOON_TINTS[0], false);
+function riseMoon() {
+  const f = fwd(camYaw), n = moons.length;
+  addMoon(Math.atan2(f.z, f.x) + (n % 2 ? 0.35 : -0.35), 0.16 + n * 0.05, 52 - n * 4, MOON_TINTS[n % MOON_TINTS.length], true);
+  shake = Math.max(shake, 0.3);                           // the ground trembles as it rises
+}
+function updateMoons(dt) {
+  for (const m of moons) {
+    if (m.riseT < 0) continue;
+    m.riseT += dt;
+    const k = Math.min(1, m.riseT / 6);
+    m.el = lerp(-0.18, m.targetEl, easeOut(k));
+    m.s.material.opacity = 0.45 + 0.5 * (1 - k);          // bright while it climbs, then settles
+    moonPos(m);
+    if (k >= 1) m.riseT = -1;
+  }
+}
+function resetMoons() {
+  while (moons.length > 1) { const m = moons.pop(); skyGroup.remove(m.s); m.s.material.dispose(); }
+}
+
+// Soft round glow texture (fireflies, flowers)
+function dotTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,0.6)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const DOT_TEX = dotTexture();
+
+// Ground: a big plane that follows the player in whole texture tiles, so it never ends
+function grassTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1d1c15'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) {
+    const v = Math.random();
+    g.fillStyle = v < 0.4 ? 'rgba(12,12,10,0.55)' : v < 0.8 ? 'rgba(48,52,34,0.45)' : 'rgba(60,24,20,0.4)';
+    g.fillRect(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 3, 2 + Math.random() * 3);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(50, 50);
+  return t;
+}
+const GROUND_TILE = 4;            // 200 m plane / 50 repeats
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ map: grassTexture() }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Grass blades: instanced, swaying in the wind through a small shader tweak
+const grassUniforms = { uTime: { value: 0 } };
+const bladeGeoG = new THREE.BufferGeometry();
+bladeGeoG.setAttribute('position', new THREE.Float32BufferAttribute([-0.04, 0, 0, 0.04, 0, 0, 0, 0.5, 0], 3));
+bladeGeoG.setAttribute('color', new THREE.Float32BufferAttribute([0.04, 0.05, 0.03, 0.04, 0.05, 0.03, 0.3, 0.32, 0.2], 3));
+bladeGeoG.computeVertexNormals();
+const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+grassMat.onBeforeCompile = sh => {
+  sh.uniforms.uTime = grassUniforms.uTime;
+  sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+    #include <begin_vertex>
+    vec4 gw = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    float sw = sin(uTime * 1.7 + gw.x * 0.35 + gw.z * 0.25) * 0.5 + sin(uTime * 3.1 + gw.x * 0.9) * 0.2;
+    transformed.x += sw * position.y * 0.35;
+    transformed.z += sw * position.y * 0.15;
+  `);
+};
+
+// World is split into chunks around the player; chunks that fall behind are moved ahead
+const CHUNK = 16, CHUNK_R = 2, BLADES = 650;
+const treeConeGeo = new THREE.ConeGeometry(1, 1.7, 7);
+const rockGeo = new THREE.IcosahedronGeometry(1, 0);
+const thornGeo = new THREE.ConeGeometry(0.04, 0.35, 4);
+const stumpGeo = new THREE.CylinderGeometry(0.28, 0.36, 0.6, 7); stumpGeo.translate(0, 0.3, 0);
+const barkMat = new THREE.MeshLambertMaterial({ color: 0x1c1410, flatShading: true });
+const deadBarkMat = new THREE.MeshLambertMaterial({ color: 0x3a3430, flatShading: true });
+const pineMat = new THREE.MeshLambertMaterial({ color: 0x0e1712, flatShading: true });
+const leafMats = [0x141c15, 0x2a1418, 0x3a0e10].map(c => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+const rockMat2 = new THREE.MeshLambertMaterial({ color: 0x3a3638, flatShading: true });
+
+// ---- Tree variety: each builder takes the chunk's seeded random so trees stay put ----
+const own = m => { m.userData.own = true; return m; };   // geometry made just for this prop, freed when the chunk moves
+function wobblyLine(rnd, h, lean, wob, n = 4) {
+  const pts = [];
+  for (let k = 0; k <= n; k++) { const u = k / n; pts.push(V3(lean * u + (rnd() - 0.5) * wob * u, h * u, (rnd() - 0.5) * wob * u)); }
+  return pts;
+}
+function addBranches(tree, rnd, pts, count, mat, thick) {
+  const curve = new THREE.CatmullRomCurve3(pts), h = pts[pts.length - 1].y;
+  for (let b = 0; b < count; b++) {
+    const u = 0.35 + rnd() * 0.55, base = curve.getPointAt(u), a = rnd() * Math.PI * 2;
+    const len = (1 - u) * h * 0.55 + 0.5, up = 0.2 + rnd() * 0.7, droop = (rnd() - 0.5) * 0.6;
+    const p1 = base.clone().add(V3(Math.cos(a) * len * 0.5, len * up * 0.5, Math.sin(a) * len * 0.5));
+    const p2 = base.clone().add(V3(Math.cos(a + droop) * len, len * up + droop, Math.sin(a + droop) * len));
+    tree.add(own(taperedTube([base, p1, p2], thick * (1.1 - u), 0.008, mat, 6)));
+  }
+}
+const TREE_TYPES = [
+  // Dead gnarled tree with clawing bare branches
+  (rnd) => {
+    const t = new THREE.Group(), h = 2.8 + rnd() * 2.8, pts = wobblyLine(rnd, h, (rnd() - 0.5) * 1.2, 0.8);
+    const mat = rnd() < 0.5 ? barkMat : deadBarkMat;
+    t.add(own(taperedTube(pts, 0.16 + rnd() * 0.1, 0.02, mat, 10)));
+    addBranches(t, rnd, pts, 3 + Math.floor(rnd() * 4), mat, 0.09);
+    return t;
+  },
+  // Dark pine, sometimes tall and thin, sometimes squat
+  (rnd) => {
+    const t = new THREE.Group(), tiers = 3 + Math.floor(rnd() * 3), w = 0.7 + rnd() * 0.6, hs = 0.7 + rnd() * 0.5;
+    t.add(own(taperedTube([V3(0, 0, 0), V3(0, tiers * hs, 0)], 0.16, 0.05, barkMat, 2)));
+    for (let k = 0; k < tiers; k++) {
+      const c = mesh(treeConeGeo, pineMat, 0, 1.2 + k * hs, 0);
+      const s = w * (1.3 - k / tiers);
+      c.scale.set(s, hs * 0.9, s);
+      c.rotation.y = rnd() * 3;
+      t.add(c);
+    }
+    return t;
+  },
+  // Twisted thorn spire
+  (rnd) => {
+    const t = new THREE.Group(), h = 3 + rnd() * 3, pts = [];
+    for (let k = 0; k <= 7; k++) { const a = k * 0.9 + rnd(), r = 0.35 * (1 - k / 7); pts.push(V3(Math.cos(a) * r, h * k / 7, Math.sin(a) * r)); }
+    t.add(own(taperedTube(pts, 0.2, 0.01, barkMat, 16)));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    for (let k = 0; k < 9; k++) {
+      const p = curve.getPointAt(0.1 + rnd() * 0.8), a = rnd() * Math.PI * 2;
+      const th = mesh(thornGeo, deadBarkMat, p.x + Math.cos(a) * 0.08, p.y, p.z + Math.sin(a) * 0.08);
+      th.rotation.set(Math.sin(a) * 1.3, 0, -Math.cos(a) * 1.3);
+      t.add(th);
+    }
+    return t;
+  },
+  // Crooked tree with heavy clumps of dark or blood-red leaves
+  (rnd) => {
+    const t = new THREE.Group(), h = 1.8 + rnd() * 1.4, pts = wobblyLine(rnd, h, (rnd() - 0.5) * 0.8, 0.5, 3);
+    t.add(own(taperedTube(pts, 0.17, 0.07, barkMat, 6)));
+    addBranches(t, rnd, pts, 2, barkMat, 0.07);
+    const leaf = leafMats[Math.floor(rnd() * leafMats.length)], top = pts[pts.length - 1];
+    for (let k = 0; k < 3 + Math.floor(rnd() * 3); k++) {
+      const s = 0.6 + rnd() * 0.6;
+      const c = mesh(rockGeo, leaf, top.x + (rnd() - 0.5) * 1.4, top.y + (rnd() - 0.2) * 0.9, top.z + (rnd() - 0.5) * 1.4);
+      c.scale.set(s, s * 0.8, s);
+      c.rotation.set(rnd() * 3, rnd() * 3, 0);
+      t.add(c);
+    }
+    return t;
+  },
+  // Broken stump with jagged splinters
+  (rnd) => {
+    const t = new THREE.Group();
+    t.add(mesh(stumpGeo, rnd() < 0.5 ? barkMat : deadBarkMat));
+    for (let k = 0; k < 5; k++) {
+      const a = k / 5 * Math.PI * 2 + rnd() * 0.5;
+      const sp = mesh(thornGeo, deadBarkMat, Math.cos(a) * 0.2, 0.65, Math.sin(a) * 0.2);
+      sp.scale.set(2.5, 1 + rnd() * 1.5, 2.5);
+      t.add(sp);
+    }
+    return t;
+  },
+];
+const flowerMats = [0xff3030, 0xa040ff, 0xff7a30].map(c => new THREE.SpriteMaterial({ map: DOT_TEX, color: c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+function seeded(cx, cz) {
+  let s = ((cx * 73856093) ^ (cz * 19349663) ^ 0x5bd1e995) >>> 0;
+  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+}
+const chunks = [];
+{
+  const dummy = new THREE.Object3D(), col = new THREE.Color();
+  for (let i = 0; i < (CHUNK_R * 2 + 1) ** 2; i++) {
+    const grass = new THREE.InstancedMesh(bladeGeoG, grassMat, BLADES);
+    for (let b = 0; b < BLADES; b++) {
+      dummy.position.set(Math.random() * CHUNK, 0, Math.random() * CHUNK);
+      dummy.rotation.set(0, Math.random() * Math.PI, 0);
+      const s = 0.6 + Math.random() * 0.9;
+      dummy.scale.set(s, s * (0.7 + Math.random() * 0.8), s);
+      dummy.updateMatrix();
+      grass.setMatrixAt(b, dummy.matrix);
+      grass.setColorAt(b, col.setHSL(0.14 + Math.random() * 0.12, 0.25, 0.35 + Math.random() * 0.35));
+    }
+    scene.add(grass);
+    const props = new THREE.Group();
+    scene.add(props);
+    chunks.push({ grass, props, cx: NaN, cz: NaN });
+  }
+}
+function buildProps(group, cx, cz) {
+  while (group.children.length) {
+    const ch = group.children[0];
+    ch.traverse(o => { if (o.userData.own) o.geometry.dispose(); });
+    group.remove(ch);
+  }
+  const rnd = seeded(cx, cz);
+  const near = cx === 0 && cz === 0;  // keep the starting spot clear
+  const trees = near ? 0 : (rnd() < 0.55 ? 1 : 0) + (rnd() < 0.3 ? 1 : 0) + (rnd() < 0.12 ? 1 : 0);
+  for (let k = 0; k < trees; k++) {
+    const tree = TREE_TYPES[Math.floor(rnd() * TREE_TYPES.length)](rnd);
+    tree.scale.setScalar(0.8 + rnd() * 0.7);
+    tree.position.set(rnd() * CHUNK, 0, rnd() * CHUNK);
+    tree.rotation.y = rnd() * 6;
+    group.add(tree);
+  }
+  const rocks = Math.floor(rnd() * 3);
+  for (let k = 0; k < rocks; k++) {
+    const r = mesh(rockGeo, rockMat2, rnd() * CHUNK, 0, rnd() * CHUNK);
+    const s = 0.25 + rnd() * 0.6;
+    r.scale.set(s, s * 0.6, s * (0.8 + rnd() * 0.4));
+    r.rotation.set(rnd(), rnd() * 6, rnd());
+    r.receiveShadow = true;
+    group.add(r);
+  }
+  if (rnd() < 0.6) {
+    const fx = rnd() * CHUNK, fz = rnd() * CHUNK, m = flowerMats[Math.floor(rnd() * 3)];
+    for (let k = 0; k < 8; k++) {
+      const sp = new THREE.Sprite(m);
+      sp.position.set(fx + (rnd() - 0.5) * 2.5, 0.25 + rnd() * 0.2, fz + (rnd() - 0.5) * 2.5);
+      sp.scale.setScalar(0.18 + rnd() * 0.12);
+      group.add(sp);
+    }
+  }
+  group.position.set(cx * CHUNK, 0, cz * CHUNK);
+}
+function updateWorld(px, pz) {
+  const bx = Math.floor(px / CHUNK), bz = Math.floor(pz / CHUNK), w = CHUNK_R * 2 + 1;
+  const wanted = new Set();
+  for (let i = -CHUNK_R; i <= CHUNK_R; i++) for (let j = -CHUNK_R; j <= CHUNK_R; j++) wanted.add((bx + i) + ',' + (bz + j));
+  const free = [];
+  for (const c of chunks) { const key = c.cx + ',' + c.cz; if (wanted.has(key)) wanted.delete(key); else free.push(c); }
+  for (const key of wanted) {
+    const c = free.pop();
+    const [cx, cz] = key.split(',').map(Number);
+    c.cx = cx; c.cz = cz;
+    c.grass.position.set(cx * CHUNK, 0, cz * CHUNK);
+    buildProps(c.props, cx, cz);
+  }
+  ground.position.set(Math.round(px / GROUND_TILE) * GROUND_TILE, 0, Math.round(pz / GROUND_TILE) * GROUND_TILE);
+}
+
+// Embers rising slowly through the air, and low red mist drifting over the ground
+const FIREFLIES = 160, FF_BOX = 40, MIST = 54;
+const wrapAround = (v, c, box) => ((v - c + box / 2) % box + box) % box + c - box / 2;
+const ffBase = [];
+const ffPos = new Float32Array(FIREFLIES * 3);
+for (let i = 0; i < FIREFLIES; i++) ffBase.push({ x: Math.random() * FF_BOX, y: Math.random() * 5, z: Math.random() * FF_BOX, ph: Math.random() * 6, sp: 0.2 + Math.random() * 0.4 });
+const ffGeo = new THREE.BufferGeometry();
+ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+const fireflies = new THREE.Points(ffGeo, new THREE.PointsMaterial({ map: DOT_TEX, color: 0xff5a28, size: 0.16, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+fireflies.frustumCulled = false;
+scene.add(fireflies);
+// The mist forms a thick wall in a ring around the player: the clearing you stand in stays
+// fully visible, and banks of fog slowly circle it 8-15 m out, in low and high layers
+const mistMat = new THREE.SpriteMaterial({ map: DOT_TEX, color: 0x5a3a3c, transparent: true, opacity: 0.42, depthWrite: false });
+const mist = [];
+for (let i = 0; i < MIST; i++) {
+  const s = new THREE.Sprite(mistMat);
+  const high = i % 3 === 0;
+  s.scale.set(9 + Math.random() * 7, high ? 4 + Math.random() * 2 : 2.5 + Math.random() * 1.5, 1);
+  scene.add(s);
+  mist.push({ s, ang: (i / MIST) * Math.PI * 2 + Math.random() * 0.2, rad: 8.5 + Math.random() * 6.5, y: high ? 2.2 + Math.random() : 0.5 + Math.random() * 0.6, ph: Math.random() * 6, spin: (Math.random() < 0.5 ? -1 : 1) * (0.015 + Math.random() * 0.02) });
+}
+function updateFireflies(px, pz) {
+  ffBase.forEach((f, i) => {
+    ffPos[i * 3] = wrapAround(f.x + Math.sin(t * 0.4 + f.ph) * 1.5, px, FF_BOX);
+    ffPos[i * 3 + 1] = 0.2 + (f.y + t * f.sp) % 5;
+    ffPos[i * 3 + 2] = wrapAround(f.z + Math.cos(t * 0.3 + f.ph) * 1.5, pz, FF_BOX);
+  });
+  ffGeo.attributes.position.needsUpdate = true;
+  fireflies.material.opacity = 0.7 + Math.sin(t * 5) * 0.2;
+  for (const m of mist) {
+    const a = m.ang + t * m.spin, r = m.rad + Math.sin(t * 0.2 + m.ph) * 0.8;   // slow drift around the clearing
+    m.s.position.set(px + Math.cos(a) * r, m.y, pz + Math.sin(a) * r);
+  }
+}
+
+// A curved horn / mandible: a tube along a curve that tapers from r0 to r1
+function taperedTube(points, r0, r1, mat, segs = 12) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const radial = 7, geo = new THREE.TubeGeometry(curve, segs, r0, radial, false);
+  const pos = geo.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs, k = lerp(1, r1 / r0, Math.pow(u, 0.8));
+    curve.getPointAt(u, c);
+    for (let j = 0; j <= radial; j++) {
+      const idx = i * (radial + 1) + j;
+      v.fromBufferAttribute(pos, idx).sub(c).multiplyScalar(k).add(c);
+      pos.setXYZ(idx, v.x, v.y, v.z);
+    }
+  }
+  geo.computeVertexNormals();
+  return mesh(geo, mat);
+}
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// ================= Player: hooded wanderer =================
+// Props (sword, quiver) keep their worn metal and leather; the figure itself is all cloth
+const mSteel = new THREE.MeshStandardMaterial({ color: 0x4f5560, metalness: 0.3, roughness: 0.78, flatShading: true });  // dull iron
+const mDark = new THREE.MeshStandardMaterial({ color: 0x17181e, metalness: 0.05, roughness: 0.92, flatShading: true });  // dark leather
+const mTrim = new THREE.MeshStandardMaterial({ color: 0x9a7a48, metalness: 0.35, roughness: 0.68, flatShading: true });  // tarnished brass
+const mRobe = new THREE.MeshStandardMaterial({ color: 0x1f1d24, roughness: 0.96, flatShading: true, side: THREE.DoubleSide });  // charcoal robe
+const mRobeRed = new THREE.MeshStandardMaterial({ color: 0x4e1018, roughness: 0.92, flatShading: true, side: THREE.DoubleSide }); // blood-red sash and scarf
+const mLeather = new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.9, flatShading: true });
+const mWrap = new THREE.MeshStandardMaterial({ color: 0x5a5046, roughness: 0.95, flatShading: true });                          // linen wraps
+const mVoid = new THREE.MeshBasicMaterial({ color: 0x040204 });                                                                // darkness inside the hood
+const mGlow = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+const playerMats = [mRobe, mRobeRed, mLeather, mWrap];
+
+const playerG = new THREE.Group();
+scene.add(playerG);
+const rig = new THREE.Group();
+playerG.add(rig);
+
+// Legs: dark trousers, linen-wrapped shins, soft leather boots
+const legL = new THREE.Group(), legR = new THREE.Group();
+legL.position.set(-0.15, 0.85, 0);
+legR.position.set(0.15, 0.85, 0);
+for (const leg of [legL, legR]) {
+  leg.add(limb(0.18, 0.5, 0.19, mRobe));
+  leg.add(mesh(new THREE.BoxGeometry(0.17, 0.3, 0.18), mWrap, 0, -0.62, 0));
+  for (const y of [-0.52, -0.62, -0.72]) {
+    const band = mesh(new THREE.BoxGeometry(0.18, 0.025, 0.19), mLeather, 0, y, 0);
+    band.rotation.z = 0.15;
+    leg.add(band);
+  }
+  leg.add(mesh(new THREE.BoxGeometry(0.2, 0.14, 0.32), mLeather, 0, -0.8, -0.05));
+  rig.add(leg);
+}
+
+const torso = new THREE.Group();
+torso.position.y = 0.85;
+rig.add(torso);
+torso.add(mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.7, 10), mRobe, 0, 0.36, 0));                   // robe body
+const skirt = mesh(new THREE.CylinderGeometry(0.31, 0.44, 0.6, 10, 1, true), mRobe, 0, -0.22, 0);     // flared coat skirt
+torso.add(skirt);
+for (let k = 0; k < 10; k++) {                                                                        // ragged hem
+  const a = k / 10 * Math.PI * 2 + 0.3, tag = mesh(new THREE.ConeGeometry(0.06, 0.16, 3), mRobe, Math.cos(a) * 0.42, -0.56, Math.sin(a) * 0.42);
+  tag.rotation.x = Math.PI;
+  torso.add(tag);
+}
+torso.add(mesh(new THREE.CylinderGeometry(0.315, 0.315, 0.1, 10), mRobeRed, 0, 0.04, 0));            // sash
+const sashTail = mesh(new THREE.BoxGeometry(0.08, 0.42, 0.03), mRobeRed, 0.18, -0.2, -0.31);
+sashTail.rotation.z = 0.12;
+torso.add(sashTail);
+torso.add(mesh(new THREE.BoxGeometry(0.12, 0.12, 0.08), mLeather, -0.22, -0.03, -0.27));               // belt pouch
+torso.add(mesh(new THREE.BoxGeometry(0.015, 0.2, 0.015), mLeather, 0, 0.62, -0.34));                   // pendant cord
+const gem = mesh(new THREE.OctahedronGeometry(0.06), mGlow, 0, 0.5, -0.36, false);                     // glowing pendant
+torso.add(gem);
+// Shoulder mantle with a tattered edge
+torso.add(mesh(new THREE.CylinderGeometry(0.26, 0.5, 0.26, 10), mRobe, 0, 0.66, 0));
+torso.add(mesh(new THREE.CylinderGeometry(0.5, 0.52, 0.04, 10), mRobeRed, 0, 0.53, 0));
+for (let k = 0; k < 12; k++) {
+  const a = k / 12 * Math.PI * 2, tag = mesh(new THREE.ConeGeometry(0.07, 0.2, 3), mRobe, Math.cos(a) * 0.48, 0.44, Math.sin(a) * 0.48);
+  tag.rotation.x = Math.PI;
+  torso.add(tag);
+}
+
+// Hood: a deep cowl open at the front, darkness inside, two burning eyes, a scarf over the mouth
+const head = new THREE.Group();
+head.position.y = 0.78;
+torso.add(head);
+const hood = mesh(new THREE.SphereGeometry(0.3, 14, 10, Math.PI * 1.5 + 0.75, Math.PI * 2 - 1.5, 0, Math.PI * 0.72), mRobe, 0, 0.2, -0.02);
+hood.scale.set(1, 1.18, 1.2);
+hood.rotation.x = 0.12;                                   // pulled forward over the face
+head.add(hood);
+const hoodPeak = mesh(new THREE.ConeGeometry(0.16, 0.22, 8), mRobe, 0, 0.52, 0.08);                    // pointed crown
+hoodPeak.rotation.x = -0.5;
+head.add(hoodPeak);
+const faceVoid = mesh(new THREE.SphereGeometry(0.22, 12, 8), mVoid, 0, 0.14, -0.04, false);
+faceVoid.scale.set(1, 1.1, 0.85);
+head.add(faceVoid);
+for (const s of [-1, 1]) {
+  const eye = mesh(new THREE.SphereGeometry(0.028, 8, 6), mGlow, s * 0.075, 0.15, -0.21, false);
+  eye.scale.set(1.8, 0.55, 0.6);
+  eye.rotation.z = s * 0.3;
+  head.add(eye);
+}
+const eyeGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xff2020, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+eyeGlow.position.set(0, 0.15, -0.24);
+eyeGlow.scale.set(0.34, 0.16, 1);
+head.add(eyeGlow);
+head.add(mesh(new THREE.CylinderGeometry(0.21, 0.23, 0.13, 12, 1, true, Math.PI * 0.55, Math.PI * 0.9), mRobeRed, 0, 0.02, 0.0));  // scarf
+
+// Long hood tail (liripipe) trailing from the back of the hood: a chain of springy segments
+const plumeRoot = new THREE.Group();
+plumeRoot.position.set(0, 0.42, 0.24);
+head.add(plumeRoot);
+const plumeSegs = [];
+{
+  let parent = plumeRoot;
+  for (let i = 0; i < 4; i++) {
+    const seg = new THREE.Group();
+    if (i > 0) seg.position.z = 0.18;
+    const g = new THREE.BoxGeometry(0.13 - i * 0.026, 0.05, 0.19);
+    g.translate(0, 0, 0.095);
+    seg.add(mesh(g, mRobe));
+    parent.add(seg);
+    plumeSegs.push({ g: seg, a: 0, w: 0, z: 0, wz: 0 });
+    parent = seg;
+  }
+}
+
+
+const armL = new THREE.Group();
+armL.position.set(-0.45, 0.55, 0);
+torso.add(armL);
+armL.add(limb(0.15, 0.32, 0.15, mRobe));                                          // sleeve
+armL.add(mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 8), mRobe, 0, -0.32, 0)); // loose cuff
+armL.add(mesh(new THREE.BoxGeometry(0.13, 0.26, 0.13), mWrap, 0, -0.47, 0));     // wrapped forearm
+armL.add(mesh(new THREE.BoxGeometry(0.15, 0.1, 0.15), mLeather, 0, -0.42, 0));   // bracer
+armL.add(mesh(new THREE.BoxGeometry(0.12, 0.12, 0.13), mDark, 0, -0.64, 0));     // glove
+
+// Sword arm: pivots at the right shoulder, arm + sword point along local -z
+const swordPivot = new THREE.Group();
+swordPivot.position.set(0.45, 1.4, 0);
+swordPivot.rotation.order = 'YXZ';
+rig.add(swordPivot);
+const armRGeo = new THREE.BoxGeometry(0.14, 0.14, ARM);
+armRGeo.translate(0, 0, -ARM / 2);
+const armR = new THREE.Mesh(armRGeo, mRobe);                                       // sleeve
+armR.castShadow = true;
+swordPivot.add(armR);
+swordPivot.add(mesh(new THREE.BoxGeometry(0.15, 0.15, 0.22), mWrap, 0, 0, -0.34));     // wrapped forearm
+swordPivot.add(mesh(new THREE.BoxGeometry(0.16, 0.16, 0.1), mLeather, 0, 0, -0.3));    // bracer
+const cuffR = mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.1, 8), mRobe, 0, 0, -0.2);  // loose cuff
+cuffR.rotation.x = -Math.PI / 2;
+swordPivot.add(cuffR);
+const hand = new THREE.Group();
+hand.position.z = -ARM;
+swordPivot.add(hand);
+hand.add(mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), mDark));
+// All sword parts live in one group so the mace and whip can swap in for it
+const swordGrp = new THREE.Group();
+hand.add(swordGrp);
+const grip = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 6), mDark, 0, 0, 0.06);
+grip.rotation.x = Math.PI / 2;
+swordGrp.add(grip);
+swordGrp.add(mesh(new THREE.SphereGeometry(0.06, 6, 4), mTrim, 0, 0, 0.22));          // pommel
+const crossguard = new THREE.Group();
+crossguard.position.z = -0.1;
+swordGrp.add(crossguard);
+crossguard.add(mesh(new THREE.BoxGeometry(0.46, 0.06, 0.07), mSteel));
+for (const s of [-1, 1]) crossguard.add(mesh(new THREE.SphereGeometry(0.045, 6, 4), mTrim, s * 0.24, 0, 0));
+crossguard.add(mesh(new THREE.OctahedronGeometry(0.05), mGlow, 0, 0, 0, false));
+
+const bladeMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+// Soft glow: a texture that fades smoothly from the blade's center to its edges
+function makeGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 128;
+  const g = c.getContext('2d');
+  const across = g.createLinearGradient(0, 0, 64, 0);
+  [[0, 0], [0.18, 0.03], [0.32, 0.12], [0.42, 0.32], [0.5, 0.55], [0.58, 0.32], [0.68, 0.12], [0.82, 0.03], [1, 0]]
+    .forEach(([s, a]) => across.addColorStop(s, 'rgba(255,70,70,' + a + ')'));
+  g.fillStyle = across;
+  g.fillRect(0, 0, 64, 128);
+  g.globalCompositeOperation = 'destination-in';
+  const along = g.createLinearGradient(0, 0, 0, 128);
+  along.addColorStop(0, 'rgba(0,0,0,0)');
+  along.addColorStop(0.15, 'rgba(0,0,0,1)');
+  along.addColorStop(0.9, 'rgba(0,0,0,1)');
+  along.addColorStop(1, 'rgba(0,0,0,0.4)');
+  g.fillStyle = along;
+  g.fillRect(0, 0, 64, 128);
+  return new THREE.CanvasTexture(c);
+}
+const glowMat = new THREE.MeshBasicMaterial({ map: makeGlowTexture(), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+const bladeG = new THREE.Group();
+bladeG.position.z = -GUARD;
+swordGrp.add(bladeG);
+// Blade (its length is your health)
+const bladeGeo = new THREE.BoxGeometry(0.1, 0.025, 1); bladeGeo.translate(0, 0, -0.5);
+const glowFlat = new THREE.PlaneGeometry(0.7, 1);
+glowFlat.rotateX(-Math.PI / 2);
+glowFlat.translate(0, 0, -0.5);
+const glowUp = glowFlat.clone();
+glowUp.rotateZ(Math.PI / 2);
+const glowG = new THREE.Group();
+glowG.add(new THREE.Mesh(glowFlat, glowMat), new THREE.Mesh(glowUp, glowMat));
+bladeG.add(new THREE.Mesh(bladeGeo, bladeMat), glowG);
+
+// Blade tip: pointed when whole, jagged once it has broken
+function pointedShape() { const s = new THREE.Shape(); s.moveTo(-0.05, 0); s.lineTo(0.05, 0); s.lineTo(0, 0.28); s.closePath(); return s; }
+function jaggedShape() {
+  const s = new THREE.Shape(), w = 0.05, n = 4;
+  s.moveTo(-w, 0); s.lineTo(w, 0);
+  for (let i = 0; i <= n; i++) s.lineTo(w - 2 * w * i / n, i % 2 === 0 ? 0.03 + Math.random() * 0.08 : Math.random() * 0.02);
+  s.closePath();
+  return s;
+}
+function tipGeo(shape) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.025, bevelEnabled: false });
+  g.translate(0, 0, -0.0125);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+const tipG = new THREE.Group();
+swordGrp.add(tipG);
+const pointedTip = new THREE.Mesh(tipGeo(pointedShape()), bladeMat);
+const brokenTip = new THREE.Mesh(tipGeo(jaggedShape()), bladeMat);
+tipG.add(pointedTip, brokenTip);
+
+// Sword slung across the back in ranged mode: hilt over the right shoulder, blade down to the
+// left. Built along +y, then tilted into place.
+const backSword = new THREE.Group();
+backSword.position.set(0.2, 0.55, 0.62);   // sits over the shield and quiver
+backSword.rotation.z = Math.PI - 0.7;
+backSword.visible = false;
+torso.add(backSword);
+backSword.add(mesh(new THREE.BoxGeometry(0.38, 0.06, 0.07), mSteel));                   // crossguard
+backSword.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.26, 6), mDark, 0, -0.15, 0)); // grip
+backSword.add(mesh(new THREE.SphereGeometry(0.055, 6, 4), mTrim, 0, -0.3, 0));           // pommel
+const bsBladeGeo = new THREE.BoxGeometry(0.1, 1, 0.025);
+bsBladeGeo.translate(0, 0.5, 0);
+const bsBlade = new THREE.Mesh(bsBladeGeo, bladeMat);
+bsBlade.position.y = 0.03;
+backSword.add(bsBlade);
+// Its tip mirrors the hand sword exactly: pointed when whole, the same jagged break otherwise
+function flatTipGeo(shape) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.025, bevelEnabled: false });
+  g.translate(0, 0, -0.0125);                    // shape points along +y, like this blade
+  return g;
+}
+const bsTip = new THREE.Group();
+backSword.add(bsTip);
+const bsPointed = new THREE.Mesh(flatTipGeo(pointedShape()), bladeMat);
+const bsBroken = new THREE.Mesh(flatTipGeo(jaggedShape()), bladeMat);
+bsTip.add(bsPointed, bsBroken);
+
+// The bolt held in the hand while aiming; it points along the arm, at the screen's centre
+const heldBolt = new THREE.Group();
+heldBolt.position.z = -0.6;
+heldBolt.visible = false;
+hand.add(heldBolt);
+let heldBoltVis = null;   // filled in on the first frame
+
+// Quiver on the back, its mouth over the left shoulder: a leather sheath holding the combo
+// bolts. Every kill without being hit adds one glowing yellow bolt sticking out of the top;
+// each throw takes one out.
+const quiver = new THREE.Group();
+quiver.position.set(-0.4, 0.36, 0.4);            // on the left shoulder blade, beside the shield
+quiver.rotation.set(0.12, 0, 0.22);              // leaning up over the left shoulder
+torso.add(quiver);
+const qStrap = mesh(new THREE.BoxGeometry(0.05, 0.8, 0.02), mDark, 0.02, 0.38, -0.36);   // strap across the chest
+qStrap.rotation.z = -0.6;
+torso.add(qStrap);
+const mQuiver = new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.9, flatShading: true });
+quiver.add(mesh(new THREE.CylinderGeometry(0.1, 0.075, 0.62, 10, 1, true), mQuiver));                 // leather tube
+quiver.add(mesh(new THREE.CylinderGeometry(0.076, 0.076, 0.02, 10), mQuiver, 0, -0.31, 0));           // bottom cap
+for (const [y, rad] of [[0.27, 0.101], [-0.18, 0.085]]) {                                          // brass bands
+  const band = mesh(new THREE.TorusGeometry(rad, 0.014, 4, 12), mTrim, 0, y, 0);
+  band.rotation.x = Math.PI / 2;
+  quiver.add(band);
+}
+quiver.add(mesh(new THREE.BoxGeometry(0.03, 0.5, 0.025), mDark, 0.0, 0.05, -0.1));                    // strap
+const quiverBoltMat = new THREE.MeshBasicMaterial({ color: 0xf0c030 });
+// Each bolt of ammo is a glowing "I": a short bar with a crossbar at each end,
+// standing up out of the quiver's mouth so the whole shape shows
+const I_HALF = 0.15;
+const quiverBoltGeo = new THREE.BoxGeometry(0.02, I_HALF * 2, 0.02);
+const quiverTipGeo = new THREE.BoxGeometry(0.046, 0.02, 0.024);
+const QUIVER_SLOTS = 42, PER_ROW = 6;
+const quiverBolts = [];
+for (let i = 0; i < QUIVER_SLOTS; i++) {
+  // fanned out of the mouth like a hand of cards, in rows from front to back,
+  // so each "I" stands clear of its neighbours
+  const row = Math.floor(i / PER_ROW), col = i % PER_ROW;
+  const ang = ((col - (PER_ROW - 1) / 2) / ((PER_ROW - 1) / 2)) * 0.7 + (row % 2) * 0.12;   // alternate rows offset
+  const b = new THREE.Group();
+  const reach = 0.27 + row * 0.04;                     // back rows stand a little taller
+  const out = I_HALF + 0.12;                           // gap from the fan's pivot so the bottoms don't bunch
+  b.position.set(Math.sin(-ang) * out, reach + Math.cos(ang) * out, (row - 3) * 0.03);
+  b.rotation.z = ang;
+  b.add(new THREE.Mesh(quiverBoltGeo, quiverBoltMat));
+  for (const y of [-I_HALF, I_HALF]) {                 // crossbars at both ends: an "I" shape
+    const cap = new THREE.Mesh(quiverTipGeo, quiverBoltMat);
+    cap.position.y = y;
+    b.add(cap);
+  }
+  b.visible = false;
+  quiver.add(b);
+  quiverBolts.push(b);
+}
+const quiverGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xffc830, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+quiverGlow.position.y = 0.45;
+quiver.add(quiverGlow);
+let quiverShown = -1;
+function updateQuiver(n) {
+  if (n !== quiverShown) {
+    quiverShown = n;
+    quiverBolts.forEach((b, i) => { b.visible = i < n; });
+  }
+  const k = Math.min(1, n / 12);
+  quiverGlow.material.opacity = k * (0.35 + Math.sin(t * 6) * 0.08);
+  quiverGlow.scale.setScalar(0.4 + k * 0.5);
+}
+const swordLight = new THREE.PointLight(0xff3030, 0.9, 6);
+hand.add(swordLight);
+
+const trail = new THREE.Mesh(
+  new THREE.BufferGeometry(),
+  new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+);
+trail.position.copy(swordPivot.position);
+trail.rotation.x = -Math.PI / 2;
+rig.add(trail);
+
+// Ground slam shockwave
+const shockGeo = new THREE.RingGeometry(0.82, 1, 64).rotateX(-Math.PI / 2);
+const shockDiscGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
+
+// Spin attack trail (in world space, since the whole body turns)
+const spinTrail = new THREE.Mesh(
+  new THREE.BufferGeometry(),
+  new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+);
+spinTrail.rotation.x = -Math.PI / 2;
+spinTrail.visible = false;
+scene.add(spinTrail);
+
+// ================= Enemies =================
+const boneMat = new THREE.MeshStandardMaterial({ color: 0xd8cfc0, roughness: 0.6, flatShading: true });
+// Eyes and their glow ignore the fog, so enemies out in the murk show up as glowing eyes
+// The glow is a soft fading sprite rather than a hard sphere
+const haloSprite = (color, opacity) => new THREE.SpriteMaterial({ map: DOT_TEX, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+function makeHalo(mat, x, y, z) { const s = new THREE.Sprite(mat); s.position.set(x, y, z); return s; }
+const HALO_SIZE = 0.5;
+
+// Designed eyes: a narrow almond-shaped glowing iris with a slit pupil, set under a
+// heavy brow and slanted into a glare. The "lid" part squashes shut to blink.
+const eyeGeo = new THREE.SphereGeometry(1, 14, 10);
+const browGeo = new THREE.BoxGeometry(1, 1, 1);
+const pupilMat = new THREE.MeshBasicMaterial({ color: 0x080000, fog: false });
+function makeEye(parent, x, y, z, size, irisMat, browMat, slant) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.z = slant;
+  const lid = new THREE.Group();
+  const iris = new THREE.Mesh(eyeGeo, irisMat);
+  iris.scale.set(size, size * 0.42, size * 0.4);
+  const pupil = new THREE.Mesh(eyeGeo, pupilMat);
+  pupil.scale.set(size * 0.2, size * 0.38, size * 0.12);
+  pupil.position.z = size * 0.34;
+  lid.add(iris, pupil);
+  g.add(lid);
+  if (browMat) {
+    const brow = new THREE.Mesh(browGeo, browMat);
+    brow.scale.set(size * 2.5, size * 0.5, size * 0.9);
+    brow.position.set(0, size * 0.48, size * 0.15);
+    g.add(brow);
+  }
+  parent.add(g);
+  return lid;
+}
+const huskEyeMat = new THREE.MeshBasicMaterial({ color: 0xeaa8ff, fog: false });
+const huskHaloMat = haloSprite(0xa040e0, 0.28);
+const skitEyeMat = new THREE.MeshBasicMaterial({ color: 0xf0b850, fog: false });
+const skitHaloMat = haloSprite(0xe07a20, 0.28);
+const toadEyeMat = new THREE.MeshBasicMaterial({ color: 0xc8f070, fog: false });
+const toadHaloMat = haloSprite(0x70d020, 0.28);
+const haloGeoE = new THREE.SphereGeometry(0.22, 10, 8);
+
+const crystalMat = new THREE.MeshBasicMaterial({ color: 0xb455ff });
+const emberMat = new THREE.MeshBasicMaterial({ color: 0xff7a20 });
+// Blood enemies: red-glowing versions of both types; only these drop healing orbs
+const bloodGlowMat = new THREE.MeshBasicMaterial({ color: 0xff2020 });
+const bloodEyeMat = new THREE.MeshBasicMaterial({ color: 0xf06050, fog: false });
+const bloodHaloMat = haloSprite(0xe01818, 0.32);
+const bloodAuraMat = new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xff1a1a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+function addBloodAura(rig, y, size) {
+  const s = new THREE.Sprite(bloodAuraMat);
+  s.position.y = y;
+  s.scale.setScalar(size);
+  rig.add(s);
+}
+
+// ---- Procedural skin textures: painted once per kind, shared by every enemy of that kind ----
+function skinTexture(kind) {
+  const S = 256, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const rnd = seeded(kind.length * 31, 17);
+  // draw something and its copies across the edges so the texture tiles without seams
+  const wrap = (x, y, r, fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) if (x + ox > -r && x + ox < S + r && y + oy > -r && y + oy < S + r) fn(x + ox, y + oy); };
+  const blob = (x, y, r, col) => wrap(x, y, r, (X, Y) => { g.fillStyle = col; g.beginPath(); g.arc(X, Y, r, 0, Math.PI * 2); g.fill(); });
+  const walk = (steps, len, col, lw) => {
+    let x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI * 2;
+    g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(x, y);
+    for (let i = 0; i < steps; i++) { a += (rnd() - 0.5) * 1.2; x += Math.cos(a) * len; y += Math.sin(a) * len; g.lineTo(x, y); }
+    g.stroke();
+  };
+  if (kind === 'husk') {           // leathery hide with cracked plates, bony nubs and faint glowing veins
+    g.fillStyle = '#3b3052'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 300; i++) blob(rnd() * S, rnd() * S, 4 + rnd() * 14, rnd() < 0.6 ? 'rgba(18,12,28,0.2)' : 'rgba(95,75,125,0.12)');
+    for (let i = 0; i < 45; i++) walk(8, 9, 'rgba(10,6,16,0.65)', 1.6);
+    for (let i = 0; i < 16; i++) walk(14, 6, 'rgba(190,110,255,0.32)', 1);
+    for (let i = 0; i < 70; i++) blob(rnd() * S, rnd() * S, 1.5 + rnd() * 3, 'rgba(210,190,230,0.16)');
+  } else if (kind === 'skitter') { // chitin: segmented bands, glossy streaks, fine hairs, orange markings
+    g.fillStyle = '#2b1b13'; g.fillRect(0, 0, S, S);
+    for (let y = 0; y < S; y += 32) { g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(0, y, S, 6); g.fillStyle = 'rgba(255,190,150,0.07)'; g.fillRect(0, y + 7, S, 3); }
+    for (let i = 0; i < 8; i++) blob(rnd() * S, rnd() * S, 6 + rnd() * 10, 'rgba(255,120,30,0.3)');
+    for (let i = 0; i < 140; i++) { const x = rnd() * S, y = rnd() * S; g.strokeStyle = 'rgba(255,200,160,0.1)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 6 + rnd() * 8, y + (rnd() - 0.5) * 3); g.stroke(); }
+    for (let i = 0; i < 1100; i++) { const x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI * 2, l = 2 + rnd() * 4; g.strokeStyle = 'rgba(8,4,2,0.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  } else {                         // dusktoad: warty, blotchy skin with slimy glints
+    g.fillStyle = '#2f3b1f'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 45; i++) blob(rnd() * S, rnd() * S, 8 + rnd() * 18, 'rgba(10,16,6,0.33)');
+    for (let i = 0; i < 230; i++) {
+      const x = rnd() * S, y = rnd() * S, r = 2 + rnd() * 5;
+      blob(x, y, r, 'rgba(105,125,55,0.55)');
+      blob(x - r * 0.3, y - r * 0.3, r * 0.4, 'rgba(205,225,140,0.25)');
+    }
+    for (let i = 0; i < 90; i++) blob(rnd() * S, rnd() * S, 1 + rnd() * 1.5, 'rgba(185,255,120,0.28)');
+  }
+  const img = g.getImageData(0, 0, S, S), px = img.data;
+  for (let i = 0; i < px.length; i += 4) { const n = (rnd() - 0.5) * 18; px[i] = clamp(px[i] + n, 0, 255); px[i + 1] = clamp(px[i + 1] + n, 0, 255); px[i + 2] = clamp(px[i + 2] + n, 0, 255); }
+  g.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+const SKINS = {};
+const skin = k => SKINS[k] || (SKINS[k] = skinTexture(k));
+// Blood versions use the same skin tinted red
+const skinMat = (kind, elite, rough = 0.5, metal = 0.15) =>
+  new THREE.MeshStandardMaterial({ map: skin(kind), color: elite ? 0xff7070 : 0xffffff, roughness: rough, metalness: metal, flatShading: true });
+
+// ---- Level of detail (LOD) for enemies, picked by distance every frame ----
+//  LOD 0, close (< LOD_NEAR):  smoother high-poly body shapes + extra fine details
+//  LOD 1, mid:                  the standard model
+//  LOD 2, far (> LOD_FAR, in the fog): tiny parts (teeth, toes...) are hidden
+const LOD_NEAR = 8, LOD_FAR = 18;
+const HI_GEO = {};
+const hiGeo = (key, make) => HI_GEO[key] || (HI_GEO[key] = make());   // high-poly shapes are shared
+const newLod = () => ({ swaps: [], fine: [], small: [], level: -1 });
+function lodSwap(lod, m, hi) { lod.swaps.push([m, m.geometry, hi]); return m; }
+function lodFine(lod, m) { m.visible = false; lod.fine.push(m); return m; }
+function lodSmall(lod, m) { lod.small.push(m); return m; }
+function applyLod(e, level) {
+  const L = e.lod;
+  if (!L || L.level === level) return;
+  L.level = level;
+  for (const [m, mid, hi] of L.swaps) m.geometry = level === 0 ? hi : mid;
+  for (const m of L.fine) m.visible = level === 0;
+  for (const m of L.small) m.visible = level < 2;
+}
+const fineQuillGeo = new THREE.ConeGeometry(0.018, 0.16, 4);
+const fineHairGeo = new THREE.ConeGeometry(0.007, 0.09, 3);
+const fineWartGeo = new THREE.IcosahedronGeometry(1, 1);
+
+// Husk: hunched brute with glowing crystal spines, a ribbed chest, three eyes and long clawed arms.
+// Attacks by raking with its claws, switching hands each time.
+const HUSK = { name: 'husk', r: 0.55, range: 1.15, reach: 1.45, windup: 0.3, lungeTime: 0.28, recover: 0.35, attack: 'claw' };
+function buildHusk(elite) {
+  const mat = skinMat('husk', elite);
+  const cM = elite ? bloodGlowMat : crystalMat, eM = elite ? bloodEyeMat : huskEyeMat, hM = elite ? bloodHaloMat : huskHaloMat;
+  const g = new THREE.Group(), r = new THREE.Group();
+  g.add(r);
+  const body = new THREE.Group();
+  body.position.y = 0.95;
+  body.rotation.x = 0.35;                         // hunched forward
+  r.add(body);
+  const lod = newLod();
+  const chest = lodSwap(lod, mesh(new THREE.IcosahedronGeometry(0.55, 1), mat), hiGeo('huskChest', () => new THREE.IcosahedronGeometry(0.55, 3)));
+  chest.scale.set(1.2, 0.95, 0.9);
+  body.add(chest);
+  for (let i = 0; i < 3; i++) {                   // bone ribs over the chest
+    const rib = mesh(new THREE.TorusGeometry(0.3 - i * 0.04, 0.025, 4, 10, Math.PI), boneMat, 0, 0.08 - i * 0.14, 0.43);
+    rib.rotation.z = Math.PI;
+    body.add(rib);
+  }
+  for (let i = 0; i < 6; i++) {                   // glowing crystal spines on the back
+    const side = i % 2 ? 1 : -1;
+    const c = mesh(new THREE.OctahedronGeometry(0.1 + (i % 3) * 0.03, 0), cM, side * (0.12 + 0.05 * (i % 3)), 0.38 - i * 0.07, -0.32 - i * 0.04, false);
+    c.scale.y = 2.4;
+    c.rotation.x = -0.7;
+    c.rotation.z = -side * 0.3;
+    body.add(c);
+  }
+  const headE = new THREE.Group();                // head sunk low and forward
+  headE.position.set(0, 0.12, 0.55);
+  body.add(headE);
+  headE.add(lodSwap(lod, mesh(new THREE.DodecahedronGeometry(0.25, 0), mat), hiGeo('huskHead', () => new THREE.DodecahedronGeometry(0.25, 2))));
+  headE.add(mesh(new THREE.BoxGeometry(0.32, 0.07, 0.24), boneMat, 0, -0.17, 0.06));
+  for (let k = 0; k < 4; k++) headE.add(lodSmall(lod, mesh(new THREE.ConeGeometry(0.025, 0.08, 4), boneMat, -0.1 + k * 0.067, -0.12, 0.16)));
+  for (let k = 0; k < 14; k++) {                  // close-up only: quills bristling across the shoulders
+    const a = (k / 13 - 0.5) * 2.2;
+    const q = mesh(fineQuillGeo, boneMat, Math.sin(a) * 0.58, 0.32 + Math.cos(a) * 0.1, -0.12 - Math.abs(Math.sin(a)) * 0.12, false);
+    q.rotation.set(-0.8, 0, -a * 0.6);
+    body.add(lodFine(lod, q));
+  }
+  const eyes = [];
+  for (const [x, y, s] of [[-0.11, 0.03, 0.08], [0.11, 0.03, 0.08], [0, 0.14, 0.05]])
+    eyes.push(makeEye(headE, x, y, 0.2, s, eM, mat, x < 0 ? -0.35 : x > 0 ? 0.35 : 0));
+  const halo = makeHalo(hM, 0, 0.07, 0.24);
+  headE.add(halo);
+  for (const s of [-1, 1]) headE.add(taperedTube([V3(s * 0.15, 0.15, 0), V3(s * 0.32, 0.25, -0.05), V3(s * 0.42, 0.42, 0.05), V3(s * 0.38, 0.55, 0.22)], 0.06, 0.008, boneMat));
+  const arms = [], legs = [];
+  for (const s of [-1, 1]) {
+    const a = new THREE.Group();                  // long arm: upper + bent forearm + three hooked claws
+    a.position.set(s * 0.66, 1.15, 0.15);
+    a.add(limb(0.17, 0.42, 0.17, mat));
+    const fore = new THREE.Group();
+    fore.position.y = -0.42;
+    fore.rotation.x = -0.5;
+    fore.add(limb(0.14, 0.42, 0.14, mat));
+    const shard = mesh(new THREE.OctahedronGeometry(0.06, 0), cM, 0, -0.18, -0.09, false);
+    shard.scale.y = 2;
+    fore.add(shard);
+    for (const k of [-1, 0, 1]) fore.add(taperedTube([V3(k * 0.06, -0.4, 0), V3(k * 0.07, -0.58, 0.05), V3(k * 0.05, -0.7, 0.16)], 0.035, 0.005, boneMat, 6));
+    a.add(fore);
+    r.add(a); arms.push(a);
+    const l = new THREE.Group();                  // digitigrade leg: thigh forward, shin back, clawed foot
+    l.position.set(s * 0.28, 0.62, 0);
+    const thigh = limb(0.2, 0.33, 0.22, mat);
+    thigh.rotation.x = -0.5;
+    l.add(thigh);
+    const shin = limb(0.15, 0.32, 0.15, mat);
+    shin.position.set(0, -0.29, 0.16);
+    shin.rotation.x = 0.55;
+    l.add(shin);
+    l.add(mesh(new THREE.BoxGeometry(0.2, 0.08, 0.3), mat, 0, -0.58, 0.1));
+    for (const k of [-1, 1]) {
+      const toe = mesh(new THREE.ConeGeometry(0.03, 0.12, 4), boneMat, k * 0.06, -0.58, 0.28);
+      toe.rotation.x = Math.PI / 2;
+      l.add(lodSmall(lod, toe));
+    }
+    r.add(l); legs.push(l);
+  }
+  if (elite) { mat.emissive.setHex(0x300000); addBloodAura(r, 1.0, 2.6); }
+  return { g, rig: r, mat, halo, arms, legs, eyes, hand: 0, lod, baseEm: elite ? 0x300000 : 0 };
+}
+
+// Skitter: an eight-legged spider with a bulging marked abdomen, a cluster of eyes,
+// palps and two hooked pincers that snap shut when it pounces.
+const SKITTER = { name: 'skitter', r: 0.42, range: 1.5, windup: 0.2, lungeSpeed: 12, lungeTime: 0.18, recover: 0.25, attack: 'pounce' };
+function buildSkitter(elite) {
+  const mat = skinMat('skitter', elite, 0.35, 0.35);
+  const gM = elite ? bloodGlowMat : emberMat, eM = elite ? bloodEyeMat : skitEyeMat, hM = elite ? bloodHaloMat : skitHaloMat;
+  const g = new THREE.Group(), r = new THREE.Group();
+  g.add(r);
+  const lod = newLod();
+  const ceph = lodSwap(lod, mesh(new THREE.IcosahedronGeometry(0.3, 1), mat, 0, 0.55, 0.18), hiGeo('skitCeph', () => new THREE.IcosahedronGeometry(0.3, 3)));   // head + thorax
+  ceph.scale.set(1.1, 0.6, 1.15);
+  r.add(ceph);
+  r.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 8), mat, 0, 0.6, -0.15)); // waist
+  const abd = new THREE.Group();
+  abd.position.set(0, 0.7, -0.48);
+  abd.rotation.x = -0.2;
+  r.add(abd);
+  const shell = lodSwap(lod, mesh(new THREE.IcosahedronGeometry(0.42, 2), mat), hiGeo('skitShell', () => new THREE.IcosahedronGeometry(0.42, 4)));
+  shell.scale.set(1, 0.85, 1.2);
+  abd.add(shell);
+  for (const [z, s] of [[0.12, 1], [-0.12, 0.8]]) {   // glowing hourglass marking on the back
+    const m = mesh(new THREE.OctahedronGeometry(0.09 * s, 0), gM, 0, 0.35, z, false);
+    m.scale.set(1.2, 0.3, 1.6);
+    abd.add(m);
+  }
+  for (const s of [-1, 1]) {                           // spinnerets
+    const sp = mesh(new THREE.ConeGeometry(0.035, 0.12, 4), mat, s * 0.05, -0.05, -0.5);
+    sp.rotation.x = -Math.PI / 2;
+    abd.add(lodSmall(lod, sp));
+  }
+  const eyes = [];
+  for (const [x, y, s] of [[-0.065, 0.66, 0.05], [0.065, 0.66, 0.05], [-0.14, 0.63, 0.032], [0.14, 0.63, 0.032], [-0.04, 0.71, 0.026], [0.04, 0.71, 0.026]])
+    eyes.push(makeEye(r, x, y, 0.5, s, eM, null, x < 0 ? -0.3 : 0.3));
+  const halo = makeHalo(hM, 0, 0.66, 0.55);
+  r.add(halo);
+  const pincers = [];
+  for (const s of [-1, 1]) {
+    const pc = new THREE.Group();                      // chelicera: thick base and a curved fang
+    pc.position.set(s * 0.09, 0.5, 0.42);
+    pc.add(mesh(new THREE.IcosahedronGeometry(0.07, 0), mat));
+    pc.add(taperedTube([V3(0, 0, 0), V3(s * 0.05, -0.04, 0.14), V3(-s * 0.05, -0.09, 0.28)], 0.04, 0.006, boneMat, 8));
+    r.add(pc); pincers.push(pc);
+    const palp = limb(0.035, 0.3, 0.035, mat);        // pedipalps
+    palp.position.set(s * 0.16, 0.52, 0.4);
+    palp.rotation.set(-1.0, 0, s * 0.3);
+    r.add(lodSmall(lod, palp));
+  }
+  const legs = [];
+  for (const z of [0.32, 0.2, 0.08, -0.04]) for (const sx of [-1, 1]) {
+    const l = new THREE.Group();                       // long spider leg: up and out to the knee, then down
+    l.position.set(sx * 0.22, 0.55, z);
+    l.rotation.y = -sx * (z - 0.14) * 3;               // front legs reach forward, back legs reach back
+    const upper = limb(0.045, 0.55, 0.045, mat);
+    upper.rotation.z = sx * 2.3;
+    l.add(upper);
+    l.add(mesh(new THREE.SphereGeometry(0.04, 6, 5), gM, sx * 0.41, 0.37, 0, false));
+    const lower = limb(0.035, 1.05, 0.035, mat);
+    lower.position.set(sx * 0.41, 0.37, 0);
+    lower.rotation.z = sx * 0.45;
+    l.add(lower);
+    for (let k = 1; k <= 4; k++) {                     // close-up only: bristly hairs along the leg
+      const hair = mesh(fineHairGeo, mat, sx * 0.03, -k * 0.2, 0, false);
+      hair.rotation.z = sx * 1.2;
+      lower.add(lodFine(lod, hair));
+    }
+    r.add(l); legs.push(l);
+  }
+  if (elite) { mat.emissive.setHex(0x300000); addBloodAura(r, 0.65, 2.2); }
+  return { g, rig: r, mat, halo, arms: null, legs, eyes, pincers, lod, baseEm: elite ? 0x300000 : 0 };
+}
+
+// Dusktoad: squat toad-like horror with glowing pustules, a wide toothy maw and bulging eyes.
+// It hops toward you, stops at a distance, gapes its jaw and lashes out its long tongue.
+const DUSKTOAD = { name: 'dusktoad', r: 0.5, range: 3.0, reach: 3.7, windup: 0.6, lungeTime: 0.7, recover: 0.6, attack: 'tongue', lashOut: 0.22, lashHold: 0.38 };
+const pustuleMat = new THREE.MeshBasicMaterial({ color: 0x8aff30 });
+const toadBellyMat = new THREE.MeshStandardMaterial({ map: skin('toad'), color: 0xd8c8a0, roughness: 0.7, flatShading: true });
+const tongueMat = new THREE.MeshStandardMaterial({ color: 0xb03a58, roughness: 0.25, metalness: 0.05 });
+const tongueGeo = new THREE.CylinderGeometry(0.045, 0.06, 1, 8);
+tongueGeo.rotateX(Math.PI / 2);
+tongueGeo.translate(0, 0, 0.5);
+function buildDusktoad(elite) {
+  const mat = skinMat('toad', elite, 0.4, 0.1);
+  const gM = elite ? bloodGlowMat : pustuleMat, eM = elite ? bloodEyeMat : toadEyeMat, hM = elite ? bloodHaloMat : toadHaloMat;
+  const g = new THREE.Group(), r = new THREE.Group();
+  g.add(r);
+  const lod = newLod();
+  const body = lodSwap(lod, mesh(new THREE.IcosahedronGeometry(0.5, 1), mat, 0, 0.58, -0.05), hiGeo('toadBody', () => new THREE.IcosahedronGeometry(0.5, 3)));
+  body.scale.set(1.25, 0.75, 1.1);
+  r.add(body);
+  const belly = mesh(new THREE.IcosahedronGeometry(0.36, 0), toadBellyMat, 0, 0.42, 0.18);
+  belly.scale.set(1.1, 0.7, 0.9);
+  r.add(belly);
+  const head = lodSwap(lod, mesh(new THREE.DodecahedronGeometry(0.3, 0), mat, 0, 0.74, 0.4), hiGeo('toadHead', () => new THREE.DodecahedronGeometry(0.3, 2)));
+  head.scale.set(1.4, 0.7, 1);
+  r.add(head);
+  for (let k = 0; k < 6; k++) r.add(lodSmall(lod, mesh(new THREE.ConeGeometry(0.025, 0.09, 4), boneMat, -0.25 + k * 0.1, 0.62, 0.66)));  // upper teeth
+  for (let k = 0; k < 26; k++) {                       // close-up only: extra warts over the back and head
+    const a = Math.random() * Math.PI * 2, up = 0.35 + Math.random() * 0.6;
+    const w = mesh(fineWartGeo, mat, Math.cos(a) * Math.sqrt(1 - up * up) * 0.62, 0.58 + up * 0.37, -0.05 + Math.sin(a) * Math.sqrt(1 - up * up) * 0.55, false);
+    w.scale.setScalar(0.022 + Math.random() * 0.025);
+    r.add(lodFine(lod, w));
+  }
+  const jaw = new THREE.Group();                       // lower jaw hinges open to let the tongue out
+  jaw.position.set(0, 0.58, 0.38);
+  r.add(jaw);
+  jaw.add(mesh(new THREE.BoxGeometry(0.62, 0.08, 0.3), mat, 0, -0.03, 0.14));
+  for (let k = 0; k < 5; k++) {
+    const t2 = mesh(new THREE.ConeGeometry(0.022, 0.07, 4), boneMat, -0.2 + k * 0.1, 0.03, 0.26);
+    jaw.add(t2);
+  }
+  const tongue = new THREE.Group();
+  tongue.position.set(0, 0.6, 0.5);
+  tongue.visible = false;
+  r.add(tongue);
+  const tongueBody = new THREE.Mesh(tongueGeo, tongueMat);
+  const tongueTip = mesh(new THREE.SphereGeometry(0.1, 10, 8), tongueMat, 0, 0, 0, false);
+  tongueTip.scale.set(1.2, 0.7, 1);
+  tongue.add(tongueBody, tongueTip);
+  const eyes = [];
+  for (const s of [-1, 1]) {                           // bulging eye sockets
+    r.add(mesh(new THREE.SphereGeometry(0.1, 8, 6), mat, s * 0.22, 0.9, 0.42));
+    eyes.push(makeEye(r, s * 0.22, 0.91, 0.5, 0.085, eM, mat, s * 0.3));
+  }
+  const halo = makeHalo(hM, 0, 0.92, 0.54);
+  r.add(halo);
+  const rnd = Math.random;
+  for (let k = 0; k < 8; k++) {                        // glowing pustules
+    const pu = mesh(new THREE.SphereGeometry(0.045 + rnd() * 0.05, 6, 5), gM, (rnd() - 0.5) * 0.75, 0.85 + rnd() * 0.08, -0.35 + rnd() * 0.5, false);
+    r.add(pu);
+  }
+  for (let k = 0; k < 3; k++) {
+    const sp = mesh(new THREE.ConeGeometry(0.05, 0.22, 4), mat, 0, 0.92, -0.05 - k * 0.18);
+    sp.rotation.x = -0.6;
+    r.add(sp);
+  }
+  const arms = [], legs = [];
+  for (const s of [-1, 1]) {
+    const a = new THREE.Group();                       // front legs (animated like arms)
+    a.position.set(s * 0.42, 0.6, 0.3);
+    a.add(limb(0.12, 0.58, 0.12, mat));
+    for (const k of [-1, 0, 1]) {
+      const toe = mesh(new THREE.ConeGeometry(0.025, 0.12, 4), boneMat, k * 0.05, -0.58, 0.07);
+      toe.rotation.x = Math.PI / 2;
+      a.add(lodSmall(lod, toe));
+    }
+    r.add(a); arms.push(a);
+    const l = new THREE.Group();                       // big hind legs
+    l.position.set(s * 0.48, 0.55, -0.3);
+    const thigh = mesh(new THREE.IcosahedronGeometry(0.2, 0), mat, 0, -0.1, 0);
+    thigh.scale.set(0.9, 1.3, 1.1);
+    l.add(thigh);
+    l.add(limb(0.1, 0.42, 0.1, mat));
+    l.add(mesh(new THREE.BoxGeometry(0.18, 0.06, 0.32), mat, 0, -0.52, 0.06));
+    r.add(l); legs.push(l);
+  }
+  if (elite) { mat.emissive.setHex(0x300000); addBloodAura(r, 0.6, 2.4); }
+  return { g, rig: r, mat, halo, arms, legs, eyes, jaw, tongue, tongueBody, tongueTip, lashLen: 0, lod, baseEm: elite ? 0x300000 : 0 };
+}
+
+// ================= Shared effect assets =================
+const partGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+const shardGeo = new THREE.TetrahedronGeometry(0.07);
+const partMats = {};
+const partMat = c => partMats[c] || (partMats[c] = new THREE.MeshBasicMaterial({ color: c }));
+const orbCoreGeo = new THREE.SphereGeometry(0.09, 10, 8);
+const orbCoreMat = new THREE.MeshBasicMaterial({ color: 0xffd6d6 });
+const orbHaloGeo = new THREE.SphereGeometry(0.24, 10, 8);
+const orbHaloMat = new THREE.MeshBasicMaterial({ color: 0xff2a40, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+
+// ================= HUD =================
+const $ = id => document.getElementById(id);
+const hud = { wave: $('wave'), banner: $('banner'), bt: $('bt'), hurt: $('hurt'), overlay: $('overlay') };
+function showOverlay(html) { hud.overlay.innerHTML = html; hud.overlay.classList.remove('interactive'); hud.overlay.style.display = 'flex'; }
+function hideOverlay() { hud.overlay.classList.remove('interactive'); hud.overlay.style.display = 'none'; }
+
+// ================= Input =================
+const keys = {};
+let mouseDown = false, rmbDown = false, locked = false;
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') { e.preventDefault(); if (e.repeat) return; if (state === 'play') jump(); else if (state !== 'select') handlePress(); }
+  if (e.code === 'KeyR' && state === 'over') startGame();
+  if (e.code === 'KeyL' && state === 'over') window.open('log.html', '_blank');   // research log page
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+// LMB: tap to swing, hold to charge (spin on the ground, slam in mid-air).
+// RMB: hold for ranged mode, release to hurl a bolt; LMB while aiming throws too.
+let lmbHeld = 0, lmbUsed = false;
+addEventListener('mousedown', e => {
+  if (state !== 'play') { if (e.button === 0) handlePress(); return; }
+  if (e.button === 0) {
+    mouseDown = true; lmbHeld = 0; lmbUsed = false;
+    if (player.aiming) { throwBolt(); lmbUsed = true; }
+    if (player.blocking) lmbUsed = true;          // no attacks from behind a raised shield
+  } else if (e.button === 2) rmbDown = true;
+});
+addEventListener('mouseup', e => {
+  if (e.button === 0) {
+    if (mouseDown && !lmbUsed && state === 'play' && !player.heavy) swing();   // a tap
+    mouseDown = false;
+  }
+  if (e.button === 2) {
+    if (rmbDown && state === 'play' && player.aiming) throwBolt();
+    rmbDown = false;
+  }
+});
+addEventListener('contextmenu', e => e.preventDefault());
+// Mouse always moves the camera. Pointer lock is used when the browser allows it,
+// otherwise plain mouse movement still turns the view.
+addEventListener('mousemove', e => {
+  if (state !== 'play') return;
+  camYaw -= e.movementX * MOUSE_SENS;
+  camPitch = clamp(camPitch + e.movementY * MOUSE_SENS, -0.15, 0.85);
+});
+document.addEventListener('pointerlockchange', () => {
+  const was = locked;
+  locked = document.pointerLockElement === renderer.domElement;
+  if (was && !locked && state === 'play') {
+    state = 'paused';
+    showOverlay('<h1>PAUSED</h1><p class="go">Click to resume</p>');
+  }
+});
+function lockMouse() { try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+function handlePress() {
+  if (state === 'title') { startGame(); return; }
+  if (state === 'paused') { lockMouse(); state = 'play'; hideOverlay(); return; }
+  if (state === 'over') { if (overTimer <= 0) startGame(); return; }
+}
+
+// =====================================================================
+// ============ V2: weapons, shields, rounds, flag, stats ==============
+// =====================================================================
+
+// ---- Hidden settings (click a weapon picture 5 times on the round screen) ----
+const settings = { glassRebuild: 5 };
+try { const v = parseFloat(localStorage.getItem('bladeTideV2.glassRebuild')); if (v > 0) settings.glassRebuild = v; } catch (e) {}
+function saveSettings() { try { localStorage.setItem('bladeTideV2.glassRebuild', String(settings.glassRebuild)); } catch (e) {} }
+
+// ---- Enemy health is 100% for everyone; species differ in how much a hit takes ----
+// (with the standard 1.0 impact: skitter 1 hit, dusktoad 2, husk 3)
+SKITTER.taken = 1.0;
+DUSKTOAD.taken = 0.5;
+HUSK.taken = 0.34;
+
+// ---- Weapons: every weapon has 100% health. A hit on you costs `loss` percent of it ----
+const WEAPONS = {
+  long: { key: 'long', name: 'Long Sword', kind: 'sword', minLen: 0.45, maxLen: 1.85, width: 1.25, impact: 1.15, loss: 14, tip: 0.14,
+    lines: ['Longest sword reach', 'Hits a little harder', 'Each hit you take breaks off a bigger piece of blade'] },
+  short: { key: 'short', name: 'Short Sword', kind: 'sword', minLen: 0.25, maxLen: 1.2, width: 0.85, impact: 0.85, loss: 14, tip: 0.1,
+    lines: ['Short reach', 'Hits a little softer', 'Each hit you take breaks off only a small piece'] },
+  mace: { key: 'mace', name: 'Mace', kind: 'mace', minLen: 0.7, maxLen: 0.9, impact: 1.6, minImpact: 0.7, loss: 14, tip: 0.3,
+    lines: ['Heaviest hits and knockback', 'Loses spikes and power with every hit it takes', 'Medium reach'] },
+  whip: { key: 'whip', name: 'Whip', kind: 'whip', chunks: 10, chunkLen: 0.44, impact: 0.55, loss: 10, tip: 0.05,
+    lines: ['Longest reach by far', 'Weakest hits', '10 links: each hit breaks one, each heal adds one'] },
+};
+let weapon = WEAPONS.long;
+function weaponLen(hp) {
+  if (hp === undefined) hp = player ? player.hp : MAX_HP;
+  if (weapon.kind === 'whip') return Math.round(Math.max(0, hp) / (MAX_HP / weapon.chunks)) * weapon.chunkLen;
+  return weapon.minLen + (weapon.maxLen - weapon.minLen) * clamp(hp / MAX_HP, 0, 1);
+}
+function weaponImpact() {
+  if (weapon.kind === 'mace') return weapon.minImpact + (weapon.impact - weapon.minImpact) * clamp(player.hp / MAX_HP, 0, 1);
+  return weapon.impact;
+}
+const weaponReach = () => ARM + GUARD + player.dispLen + weapon.tip;
+
+// ---- Weapon models (the sword model is built above; these join it in the hand) ----
+const tipAnchor = new THREE.Object3D();          // the business end of whatever weapon is held
+hand.add(tipAnchor);
+// Mace: a dark shaft with a spiked iron head and glowing flanges
+const maceGrp = new THREE.Group();
+hand.add(maceGrp);
+const maceShaftGeo = new THREE.CylinderGeometry(0.035, 0.042, 1, 8);
+maceShaftGeo.rotateX(Math.PI / 2);
+maceShaftGeo.translate(0, 0, -0.5);
+const maceShaft = new THREE.Mesh(maceShaftGeo, mDark);
+maceShaft.position.z = 0.12;
+maceGrp.add(maceShaft);
+const maceHead = new THREE.Group();
+maceGrp.add(maceHead);
+maceHead.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 1), mSteel));
+for (let k = 0; k < 6; k++) {
+  const fl = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.36, 0.22), bladeMat);
+  fl.rotation.z = k * Math.PI / 6;
+  maceHead.add(fl);
+}
+const maceSpikeGeo = new THREE.ConeGeometry(0.045, 0.16, 5);
+maceSpikeGeo.translate(0, 0.22, 0);
+const maceSpikes = [];
+{
+  const dirs = new THREE.IcosahedronGeometry(1, 0).attributes.position, seen = [];
+  for (let i = 0; i < dirs.count; i++) {
+    const d = new THREE.Vector3(dirs.getX(i), dirs.getY(i), dirs.getZ(i)).normalize();
+    if (seen.some(s => s.distanceTo(d) < 0.01) || d.z > 0.8) continue;
+    seen.push(d);
+    const sp = new THREE.Mesh(maceSpikeGeo, bladeMat);
+    sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+    maceHead.add(sp);
+    maceSpikes.push(sp);
+  }
+}
+const maceGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xff2020, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+maceGlow.scale.setScalar(0.9);
+maceHead.add(maceGlow);
+// Whip: a leather handle and a chain of glowing links. Each link is 10% of its health.
+const whipGrp = new THREE.Group();
+hand.add(whipGrp);
+const whipHandle = mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.34, 8), mLeather, 0, 0, -0.04);
+whipHandle.rotation.x = Math.PI / 2;
+whipGrp.add(whipHandle);
+// Each link is a separate glowing bar with a clear gap and a gold ring at every joint,
+// alternating bright and dark red, so you can count your health in links at a glance
+const WL = WEAPONS.whip.chunkLen;
+const linkGeo = new THREE.BoxGeometry(0.05, 0.05, WL * 0.66);
+linkGeo.translate(0, 0, -WL * 0.5);
+const jointGeo = new THREE.TorusGeometry(0.045, 0.014, 6, 12);
+const linkDarkMat = new THREE.MeshBasicMaterial({ color: 0x8a1010 });
+const whipSegs = [];
+{
+  let parent = whipGrp;
+  for (let i = 0; i < WEAPONS.whip.chunks; i++) {
+    const seg = new THREE.Group();
+    seg.position.z = i === 0 ? -0.2 : -WL;
+    const link = new THREE.Mesh(linkGeo, i % 2 ? linkDarkMat : bladeMat);
+    link.scale.set(1 - i * 0.05, 1 - i * 0.05, 1);
+    seg.add(link);
+    seg.add(mesh(jointGeo, mTrim, 0, 0, 0, false));              // gold ring where the link starts
+    parent.add(seg);
+    whipSegs.push(seg);
+    parent = seg;
+  }
+}
+// Back-slung versions for ranged mode (the sword one is built above)
+const backMace = new THREE.Group();
+backMace.position.copy(backSword.position);
+backMace.rotation.copy(backSword.rotation);
+backMace.visible = false;
+torso.add(backMace);
+backMace.add(mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.95, 8), mDark, 0, 0.38, 0));
+backMace.add(mesh(new THREE.IcosahedronGeometry(0.14, 1), mSteel, 0, 0.9, 0));
+backMace.add(mesh(new THREE.OctahedronGeometry(0.1), bladeMat, 0, 0.9, 0.06, false));
+const backWhip = new THREE.Group();
+backWhip.position.set(0.36, -0.12, 0.08);
+backWhip.rotation.y = Math.PI / 2;
+backWhip.visible = false;
+torso.add(backWhip);
+for (let k = 0; k < 3; k++) backWhip.add(mesh(new THREE.TorusGeometry(0.15 - k * 0.015, 0.024, 6, 18), bladeMat, 0, -k * 0.03, k * 0.02, false));
+
+function applyWeaponLook() {
+  const w = weapon.width || 1;
+  bladeG.scale.x = w; tipG.scale.x = w; crossguard.scale.x = w;
+  bsBlade.scale.x = w; bsTip.scale.x = w;
+}
+
+// Mace spikes and whip links follow health; the whip droops when idle and trails a swing
+function updateWeaponModel(len, ranged) {
+  const p = player, kind = weapon.kind;
+  swordGrp.visible = kind === 'sword' && !ranged;
+  maceGrp.visible = kind === 'mace' && !ranged;
+  whipGrp.visible = kind === 'whip' && !ranged;
+  backSword.visible = ranged && kind === 'sword';
+  backMace.visible = ranged && kind === 'mace';
+  backWhip.visible = ranged && kind === 'whip';
+  tipAnchor.position.z = -(GUARD + len + weapon.tip * 0.5);
+  if (kind === 'mace') {
+    maceShaft.scale.z = len;
+    maceHead.position.z = 0.12 - len - 0.08;           // head sits at the end of the shaft
+    tipAnchor.position.z = maceHead.position.z;
+    const keep = Math.ceil(maceSpikes.length * clamp(p.hp / MAX_HP, 0, 1));
+    maceSpikes.forEach((s, i) => { s.visible = i < keep; });
+    maceGlow.material.opacity = 0.25 + 0.4 * (p.hp / MAX_HP) + p.bladeFlash * 3;
+  } else if (kind === 'whip') {
+    const n = Math.round(p.hp / (MAX_HP / weapon.chunks));
+    const idle = clamp(p.wristPitch / 0.75, 0, 1);
+    const swingK = p.swinging ? Math.sin(Math.min(1, p.swingT / SWING_TIME) * Math.PI) : 0;
+    whipSegs.forEach((s, i) => {
+      s.visible = i < n;
+      s.rotation.x = -0.3 * idle + Math.sin(t * 3 + i * 0.7) * 0.05 * idle;
+      s.rotation.y = -p.swingDir * 0.12 * swingK + Math.sin(t * 5 + i) * 0.03;
+    });
+  }
+}
+
+// ---- Shields: carried on the back with a minimap of nearby enemies painted on them ----
+const SHIELDS = {
+  tower: { key: 'tower', name: 'Tower Shield', shape: 'rect', w: 0.6, h: 0.86, mapRange: 34, mapRes: 256, colors: true, hits: 8, raise: 0.35, jump2: 0.6, slamR: 4.6, slow: 0.45,
+    lines: ['Big map: wide range, shows enemy types', 'Takes 8 blocked hits to black out', 'Slow to raise and lower', 'Weaker double jump, widest ground slam'] },
+  round: { key: 'round', name: 'Round Shield', shape: 'round', r: 0.33, mapRange: 18, mapRes: 192, colors: false, hits: 4, raise: 0.12, jump2: 1, slamR: 2.8, slow: 0.7,
+    lines: ['Small map: short range, plain dots', 'Takes 4 blocked hits to black out', 'Quick to raise and lower', 'Full double jump, small ground slam'] },
+  glass: { key: 'glass', name: 'Glass Shield', shape: 'hex', r: 0.24, mapRange: 22, mapRes: 160, colors: true, hits: 1, raise: 0.08, jump2: 1, slamR: 3.4, slow: 0.75, glass: true,
+    lines: ['Clear map while it is whole', 'Shatters on any blocked hit or ground slam', 'Rebuilds itself after a few seconds', 'Fastest to raise, full double jump'] },
+};
+let shieldDef = SHIELDS.round;
+const shieldG = new THREE.Group();
+torso.add(shieldG);
+const SHIELD_BACK = new THREE.Vector3(0.08, 0.05, 0.5);     // flat on the back, map facing the camera
+const SHIELD_FRONT = new THREE.Vector3(-0.14, 0.42, -0.62); // raised in front, on the left arm
+const mShieldWood = new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.9, flatShading: true });
+const mGlass = new THREE.MeshStandardMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.3, roughness: 0.1, metalness: 0.2, emissive: 0x1a4050, side: THREE.DoubleSide, depthWrite: false });
+let mapCanvas = null, mapTex = null, mapTimer = 0, blotches = [];
+function makeBlotches(seed) {
+  const rnd = seeded(seed, 11), list = [];
+  for (let i = 0; i < 26; i++) {
+    const cx = 0.1 + rnd() * 0.8, cy = 0.1 + rnd() * 0.8, r = 0.09 + rnd() * 0.16, pts = [];
+    for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2, rr = r * (0.55 + rnd() * 0.6); pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); }
+    list.push({ pts, crack: [[cx, cy], [cx + (rnd() - 0.5) * 0.6, cy + (rnd() - 0.5) * 0.6], [cx + (rnd() - 0.5) * 0.6, cy + (rnd() - 0.5) * 0.6]] });
+  }
+  return list;
+}
+function buildShield(def) {
+  shieldDef = def;
+  while (shieldG.children.length) shieldG.remove(shieldG.children[0]);
+  mapCanvas = document.createElement('canvas');
+  mapCanvas.width = mapCanvas.height = def.mapRes;
+  mapTex = new THREE.CanvasTexture(mapCanvas);
+  const faceMat = new THREE.MeshBasicMaterial({ map: mapTex, fog: false, transparent: !!def.glass, opacity: def.glass ? 0.85 : 1 });
+  if (def.shape === 'rect') {
+    shieldG.add(mesh(new THREE.BoxGeometry(def.w + 0.1, def.h + 0.1, 0.03), mTrim, 0, 0, -0.03));
+    shieldG.add(mesh(new THREE.BoxGeometry(def.w + 0.06, def.h + 0.06, 0.05), mShieldWood));
+    shieldG.add(mesh(new THREE.PlaneGeometry(def.w, def.h), faceMat, 0, 0, 0.027, false));
+  } else if (def.shape === 'round') {
+    const body = mesh(new THREE.CylinderGeometry(def.r + 0.04, def.r + 0.04, 0.05, 28), mShieldWood);
+    body.rotation.x = Math.PI / 2;
+    shieldG.add(body);
+    shieldG.add(mesh(new THREE.TorusGeometry(def.r + 0.035, 0.022, 6, 32), mTrim, 0, 0, 0.02));
+    shieldG.add(mesh(new THREE.CircleGeometry(def.r, 40), faceMat, 0, 0, 0.027, false));
+  } else {
+    const hexGeo = new THREE.CylinderGeometry(def.r, def.r, 0.03, 6);
+    const body = mesh(hexGeo, mGlass, 0, 0, 0, false);
+    body.rotation.set(Math.PI / 2, 0, 0);
+    shieldG.add(body);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(hexGeo), new THREE.LineBasicMaterial({ color: 0xbff4ff, transparent: true, opacity: 0.8 }));
+    edges.rotation.copy(body.rotation);
+    shieldG.add(edges);
+    shieldG.add(mesh(new THREE.CircleGeometry(def.r * 0.85, 6), faceMat, 0, 0, 0.018, false));
+  }
+  blotches = makeBlotches(def.mapRes);
+  mapTimer = 0;
+}
+function drawShieldMap() {
+  if (!mapCanvas) return;
+  const c = mapCanvas, g = c.getContext('2d'), S = c.width, C = S / 2, def = shieldDef, p = player;
+  const R = S * 0.46, sc = R / def.mapRange;
+  g.fillStyle = def.glass ? 'rgba(10,30,40,0.55)' : '#170b0d';
+  g.clearRect(0, 0, S, S);
+  g.fillRect(0, 0, S, S);
+  g.strokeStyle = def.glass ? 'rgba(190,240,255,0.25)' : 'rgba(255,110,90,0.18)';
+  g.lineWidth = Math.max(1, S / 160);
+  for (const k of [0.33, 0.66, 1]) { g.beginPath(); g.arc(C, C, R * k, 0, Math.PI * 2); g.stroke(); }
+  const f = fwd(camYaw), r = right(camYaw);
+  const toMap = (wx, wz) => { const dx = wx - p.x, dz = wz - p.z; return [C + (dx * r.x + dz * r.z) * sc, C - (dx * f.x + dz * f.z) * sc]; };
+  // the route to the flag: a dotted line, with an arrow on the rim when the flag is off the map
+  if (flag.active) {
+    let [fx, fy] = toMap(flag.x, flag.z);
+    const d = Math.hypot(fx - C, fy - C), off = d > R;
+    if (off) { fx = C + (fx - C) / d * R; fy = C + (fy - C) / d * R; }
+    g.setLineDash([S * 0.035, S * 0.025]);
+    g.strokeStyle = 'rgba(255,215,90,0.9)';
+    g.lineWidth = S * 0.02;
+    g.beginPath(); g.moveTo(C, C); g.lineTo(fx, fy); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#ffd25a';
+    if (off) {
+      const a = Math.atan2(fy - C, fx - C), s = S * 0.06;
+      g.beginPath(); g.moveTo(fx + Math.cos(a) * s, fy + Math.sin(a) * s);
+      g.lineTo(fx + Math.cos(a + 2.5) * s, fy + Math.sin(a + 2.5) * s);
+      g.lineTo(fx + Math.cos(a - 2.5) * s, fy + Math.sin(a - 2.5) * s); g.fill();
+    } else {
+      g.fillRect(fx - S * 0.008, fy - S * 0.08, S * 0.016, S * 0.08);
+      g.beginPath(); g.moveTo(fx, fy - S * 0.08); g.lineTo(fx + S * 0.06, fy - S * 0.06); g.lineTo(fx, fy - S * 0.04); g.fill();
+    }
+  }
+  // enemies
+  for (const e of enemies) {
+    if (e.state === 'dying') continue;
+    const [x, y] = toMap(e.x, e.z);
+    if (Math.hypot(x - C, y - C) > R) continue;
+    const col = !def.colors ? '#ff5a46' : e.elite ? '#ff1a1a' : e.T === SKITTER ? '#ffa040' : e.T === DUSKTOAD ? '#9cff50' : '#c070ff';
+    g.fillStyle = col;
+    g.beginPath(); g.arc(x, y, S * (def.colors ? 0.03 : 0.025), 0, Math.PI * 2); g.fill();
+    if (def.colors && e.elite) { g.strokeStyle = '#ffd0d0'; g.lineWidth = S * 0.008; g.stroke(); }
+  }
+  // you: an arrow in the middle pointing where you face
+  const ff = fwd(p.faceYaw), a = Math.atan2(ff.x * r.x + ff.z * r.z, ff.x * f.x + ff.z * f.z), s = S * 0.055;
+  g.fillStyle = '#f0e2c8';
+  g.beginPath();
+  g.moveTo(C + Math.sin(a) * s, C - Math.cos(a) * s);
+  g.lineTo(C + Math.sin(a + 2.4) * s * 0.8, C - Math.cos(a + 2.4) * s * 0.8);
+  g.lineTo(C + Math.sin(a - 2.4) * s * 0.8, C - Math.cos(a - 2.4) * s * 0.8);
+  g.fill();
+  // blocked hits smear the map: dark blotches and cracks spread with each one
+  const n = Math.round(p.obscure * blotches.length);
+  for (let i = 0; i < n; i++) {
+    const b = blotches[i];
+    g.fillStyle = 'rgba(6,3,4,0.97)';
+    g.beginPath(); b.pts.forEach(([x, y], k) => k ? g.lineTo(x * S, y * S) : g.moveTo(x * S, y * S)); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(40,20,20,0.9)'; g.lineWidth = Math.max(1, S / 120);
+    g.beginPath(); g.moveTo(b.crack[0][0] * S, b.crack[0][1] * S); g.lineTo(b.crack[1][0] * S, b.crack[1][1] * S); g.lineTo(b.crack[2][0] * S, b.crack[2][1] * S); g.stroke();
+  }
+  if (p.obscure >= 0.999) { g.fillStyle = 'rgba(6,3,4,0.96)'; g.fillRect(0, 0, S, S); }
+  mapTex.needsUpdate = true;
+}
+function updateShield(dt) {
+  const p = player, def = shieldDef;
+  if (p.shieldBroken) {
+    p.shieldRebuild -= dt;
+    if (p.shieldRebuild <= 0) { p.shieldBroken = false; p.shieldPop = 1; p.obscure = 0; mapTimer = 0; }   // rebuilt, map clear again
+  }
+  const want = !!(keys.ShiftLeft || keys.ShiftRight) && !p.shieldBroken && !p.heavy && !p.swinging && !p.aiming;
+  if (want && !p.blocking) { stats.shieldUses++; if (rs) rs.shieldUses++; }
+  p.blocking = want;
+  p.blockBlend = clamp(p.blockBlend + (want ? 1 : -1) * dt / def.raise, 0, 1);
+  p.shieldPop = Math.max(0, p.shieldPop - dt * 2.5);
+  mapTimer -= dt;
+  if (mapTimer <= 0 && !p.shieldBroken) { drawShieldMap(); mapTimer = 0.1; }
+}
+// Blocked hit: the shield takes it instead of your weapon
+function shieldHit(e) {
+  const p = player, def = shieldDef;
+  stats.shieldHits++;
+  if (rs) rs.shieldHits++;
+  shieldG.getWorldPosition(tmpV);
+  if (def.glass) breakGlass();
+  else {
+    p.obscure = Math.min(1, p.obscure + 1 / def.hits);
+    mapTimer = 0;
+    burst(tmpV.x, tmpV.y, tmpV.z, 0xffd0a0, 10, 4);
+  }
+  stats.maxObscure = Math.max(stats.maxObscure, p.obscure);
+  if (rs) rs.obscure = Math.max(rs.obscure, p.obscure);
+  const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
+  e.vx = dx / d * 8; e.vz = dz / d * 8;
+  p.kbx = -dx / d * 4; p.kbz = -dz / d * 4;
+  p.inv = 0.35;
+  shake = Math.max(shake, 0.18);
+  hitStop = 0.06;
+}
+function breakGlass() {
+  const p = player;
+  if (p.shieldBroken) return;
+  shieldG.getWorldPosition(tmpV);
+  p.shieldBroken = true;
+  p.shieldRebuild = settings.glassRebuild;
+  p.blockBlend = 0;
+  p.obscure = 1;                       // while broken there is no map at all
+  stats.glassBreaks++;
+  if (rs) { rs.obscure = 1; }
+  burst(tmpV.x, tmpV.y, tmpV.z, 0xbff4ff, 22, 5, shardGeo);
+}
+function placeShield() {
+  const p = player;
+  const b = p.blockBlend * p.blockBlend * (3 - 2 * p.blockBlend);   // smoothstep
+  shieldG.visible = !p.shieldBroken;
+  shieldG.position.lerpVectors(SHIELD_BACK, SHIELD_FRONT, b);
+  shieldG.rotation.set(0, Math.PI * b, 0.25 * Math.sin(b * Math.PI));
+  shieldG.scale.setScalar(1 - p.shieldPop * 0.7);
+  return b;
+}
+
+// ---- Rounds: reach the flag; its safe zone heals you, then the next round begins ----
+const SAFE_R = 6, SAFE_HOLD = 3.5, SAFE_FADE = 1.0;
+const flag = { x: 0, z: 0, active: false };
+const flagG = new THREE.Group();
+flagG.visible = false;
+scene.add(flagG);
+{
+  const pole = mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.4, 8), mDark, 0, 2.2, 0);
+  flagG.add(pole);
+  flagG.add(mesh(new THREE.OctahedronGeometry(0.16), bladeMat, 0, 4.5, 0, false));
+}
+const bannerGeo = new THREE.PlaneGeometry(1.5, 0.95, 12, 1);
+bannerGeo.translate(0.75, 0, 0);
+const bannerBase = bannerGeo.attributes.position.array.slice();
+const banner3d = mesh(bannerGeo, new THREE.MeshStandardMaterial({ color: 0xa01420, emissive: 0x3a0006, roughness: 0.8, side: THREE.DoubleSide }), 0.06, 3.85, 0);
+flagG.add(banner3d);
+// No light beam: the flag hides in the fog like everything else, so you find it
+// with the map on your shield or by exploring. Only a faint glow at its tip, fogged normally.
+const beaconGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xffc070, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+beaconGlow.position.y = 4.5;
+beaconGlow.scale.setScalar(1.2);
+flagG.add(beaconGlow);
+const safeRing = new THREE.Mesh(new THREE.RingGeometry(SAFE_R - 0.25, SAFE_R, 64).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xffc060, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+safeRing.position.y = 0.05;
+flagG.add(safeRing);
+const safeDome = new THREE.Mesh(new THREE.SphereGeometry(SAFE_R, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+flagG.add(safeDome);
+
+let round = 0, roundStart = 0, safe = null, rs = null, stats = null;
+function newStats() {
+  return { rounds: [], attacks: 0, firstAttack: null, lastAttack: null, shieldUses: 0, shieldHits: 0, glassBreaks: 0, maxObscure: 0,
+    slams: 0, arrows: 0, arrowsStreak: 0, maxArrowsStreak: 0 };
+}
+function noteAttack() {
+  stats.attacks++;
+  if (stats.firstAttack === null) stats.firstAttack = elapsed;
+  stats.lastAttack = elapsed;
+}
+function placeFlag() {
+  const a = Math.random() * Math.PI * 2, d = Math.min(95, 50 + round * 7);
+  flag.x = player.x + Math.cos(a) * d;
+  flag.z = player.z + Math.sin(a) * d;
+  flag.active = true;
+  flagG.position.set(flag.x, 0, flag.z);
+  flagG.visible = true;
+  safeDome.material.opacity = 0;
+}
+function beginRound() {
+  round++;
+  rs = { n: round, weapon: weapon.name, shield: shieldDef.name, time: null, shieldUses: 0, shieldHits: 0, obscure: 0 };
+  stats.rounds.push(rs);
+  roundStart = elapsed;
+  const np = Math.min(round - 1, PHASES.length - 1);   // new enemy kinds arrive round by round
+  if (np !== phase) { const first = phase < 0; phase = np; if (!first) riseMoon(); }
+  placeFlag();
+  safe = null;
+  spawnTimer = 1.5;
+}
+function startSafe() {
+  safe = { t: 0, tick: 0 };
+  rs.time = elapsed - roundStart;
+  for (const e of enemies) { burst(e.x, 0.6, e.z, 0xffd080, 8, 4); scene.remove(e.g); e.mat.dispose(); }
+  enemies = [];
+  burst(flag.x, 1, flag.z, 0xffd080, 30, 6);
+}
+function updateRound(dt) {
+  if (!flag.active) return;
+  const p = player;
+  if (!safe && Math.hypot(p.x - flag.x, p.z - flag.z) < 3.2) startSafe();
+  if (!safe) return;
+  safe.t += dt;
+  if (p.hp < MAX_HP) {                                   // the safe zone mends your weapon
+    if (weapon.kind === 'whip') {
+      safe.tick -= dt;
+      if (safe.tick <= 0) { p.hp = Math.min(MAX_HP, p.hp + 10); safe.tick = 0.3; p.bladeFlash = 0.12; }
+    } else { p.hp = Math.min(MAX_HP, p.hp + 35 * dt); p.bladeFlash = Math.max(p.bladeFlash, 0.05); }
+  }
+  if (safe.t >= SAFE_HOLD + SAFE_FADE) { flag.active = false; flagG.visible = false; safe = null; openSelection(); }
+}
+function updateFlagVisual() {
+  if (!flagG.visible) return;
+  const pos = bannerGeo.attributes.position, arr = pos.array;
+  for (let i = 0; i < pos.count; i++) {
+    const x = bannerBase[i * 3];
+    arr[i * 3 + 2] = Math.sin(x * 3.2 - t * 6) * 0.14 * (x / 1.5);
+  }
+  pos.needsUpdate = true;
+  bannerGeo.computeVertexNormals();
+  beaconGlow.material.opacity = 0.4 + Math.sin(t * 3) * 0.15;
+  let dome = 0;
+  if (safe) {
+    const k = safe.t;
+    dome = k < 0.5 ? k / 0.5 : k < SAFE_HOLD ? 1 : Math.max(0, 1 - (k - SAFE_HOLD) / SAFE_FADE);
+  }
+  safeDome.material.opacity = 0.2 * dome;
+  safeDome.scale.setScalar(0.6 + 0.4 * dome);
+  safeRing.material.opacity = safe ? 0.3 + 0.5 * dome : 0.3;
+}
+
+// ---- Round screen: pick a weapon and a shield ----
+const pick = { weapon: WEAPONS.long, shield: SHIELDS.round };
+let secretClicks = [];
+function weaponIcon(key) {
+  const red = '#ff3030', dark = '#4a3a30', gold = '#9a7a48';
+  const sword = (len, w) => `<svg viewBox="0 0 160 50" width="150" height="48"><circle cx="10" cy="25" r="5" fill="${gold}"/><rect x="14" y="21" width="20" height="8" fill="${dark}"/>` +
+    `<rect x="34" y="${25 - 14 * w}" width="6" height="${28 * w}" fill="#6a6f78"/><rect x="40" y="${25 - 4 * w}" width="${len}" height="${8 * w}" fill="${red}"/>` +
+    `<polygon points="${40 + len},${25 - 4 * w} ${52 + len},25 ${40 + len},${25 + 4 * w}" fill="${red}"/></svg>`;
+  if (key === 'long') return sword(100, 1.2);
+  if (key === 'short') return sword(58, 0.85);
+  if (key === 'mace') {
+    let spikes = '';
+    for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; spikes += `<line x1="${120 + Math.cos(a) * 14}" y1="${25 + Math.sin(a) * 14}" x2="${120 + Math.cos(a) * 22}" y2="${25 + Math.sin(a) * 22}" stroke="${red}" stroke-width="4" stroke-linecap="round"/>`; }
+    return `<svg viewBox="0 0 160 50" width="150" height="48"><rect x="16" y="22" width="92" height="6" fill="${dark}"/>${spikes}<circle cx="120" cy="25" r="15" fill="#6a6f78"/><circle cx="120" cy="25" r="6" fill="${red}"/></svg>`;
+  }
+  return `<svg viewBox="0 0 160 50" width="150" height="48"><rect x="6" y="21" width="24" height="8" rx="3" fill="#6a4a30"/>` +
+    `<path d="M30 25 C 55 5, 70 45, 95 25 S 135 8, 154 22" stroke="${red}" stroke-width="5" fill="none" stroke-dasharray="11 3" stroke-linecap="round"/></svg>`;
+}
+function shieldIcon(key) {
+  const map = `<circle cx="0" cy="0" r="3" fill="#f0e2c8"/><circle cx="10" cy="-8" r="2.5" fill="#c070ff"/><circle cx="-9" cy="6" r="2.5" fill="#ffa040"/><line x1="0" y1="0" x2="6" y2="14" stroke="#ffd25a" stroke-width="2" stroke-dasharray="3 2"/>`;
+  if (key === 'tower') return `<svg viewBox="-40 -40 80 80" width="70" height="70"><rect x="-22" y="-32" width="44" height="64" rx="3" fill="#3a2a22" stroke="#9a7a48" stroke-width="3"/><rect x="-17" y="-27" width="34" height="54" fill="#170b0d"/>${map}</svg>`;
+  if (key === 'round') return `<svg viewBox="-40 -40 80 80" width="70" height="70"><circle r="26" fill="#3a2a22" stroke="#9a7a48" stroke-width="3"/><circle r="21" fill="#170b0d"/><circle r="3" fill="#f0e2c8"/><circle cx="8" cy="-7" r="2.5" fill="#ff5a46"/></svg>`;
+  return `<svg viewBox="-40 -40 80 80" width="70" height="70"><polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="rgba(150,230,255,0.25)" stroke="#bff4ff" stroke-width="2"/>${map}</svg>`;
+}
+function card(kind, key, name, icon, lines, sel) {
+  return `<div class="card${sel ? ' sel' : ''}" data-kind="${kind}" data-key="${key}"><div class="icon">${icon}</div><h3>${name}</h3><ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul></div>`;
+}
+function openSelection() {
+  state = 'select';
+  mouseDown = false; rmbDown = false;
+  for (const k in keys) keys[k] = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  showSelection();
+}
+function showSelection() {
+  const next = round + 1;
+  const html = `<div class="pick"><h2>Round ${next}</h2>` +
+    `<p class="hint">${round ? 'The tide recedes. Arm yourself for the next march.' : 'Reach the flag each round. Choose your weapon and shield.'}</p>` +
+    `<div class="plabel">Weapon</div><div class="prow">` + Object.values(WEAPONS).map(w => card('weapon', w.key, w.name, weaponIcon(w.key), w.lines, w === pick.weapon)).join('') + `</div>` +
+    `<div class="plabel">Shield</div><div class="prow">` + Object.values(SHIELDS).map(s => card('shield', s.key, s.name, shieldIcon(s.key), s.lines, s === pick.shield)).join('') + `</div>` +
+    `<button class="begin" type="button">Begin round ${next}</button>` +
+    `<div class="secret" hidden><b>Hidden settings</b><label>Glass shield rebuild time <input type="number" min="0.5" max="60" step="0.5" value="${settings.glassRebuild}"> seconds</label><button class="save" type="button">Save</button></div></div>`;
+  showOverlay(html);
+  hud.overlay.classList.add('interactive');
+  const ov = hud.overlay;
+  ov.querySelectorAll('.card').forEach(el => el.addEventListener('click', () => {
+    const k = el.dataset.key;
+    if (el.dataset.kind === 'weapon') pick.weapon = WEAPONS[k]; else pick.shield = SHIELDS[k];
+    ov.querySelectorAll(`.card[data-kind="${el.dataset.kind}"]`).forEach(c => c.classList.toggle('sel', c === el));
+  }));
+  // secret: five quick clicks on any weapon picture open the hidden settings
+  ov.querySelectorAll('.card[data-kind="weapon"] .icon').forEach(el => el.addEventListener('click', () => {
+    const now = performance.now();
+    secretClicks = secretClicks.filter(c => now - c < 3000);
+    secretClicks.push(now);
+    if (secretClicks.length >= 5) { ov.querySelector('.secret').hidden = false; secretClicks = []; }
+  }));
+  ov.querySelector('.secret .save').addEventListener('click', () => {
+    const v = parseFloat(ov.querySelector('.secret input').value);
+    if (v > 0) { settings.glassRebuild = v; saveSettings(); }
+    ov.querySelector('.secret').hidden = true;
+  });
+  ov.querySelector('.begin').addEventListener('click', () => {
+    weapon = pick.weapon;
+    equip();
+    hideOverlay();
+    state = 'play';
+    lockMouse();
+    beginRound();
+  });
+}
+function equip() {
+  const p = player;
+  applyWeaponLook();
+  buildShield(pick.shield);
+  p.hp = MAX_HP;
+  p.dispLen = weaponLen();
+  p.whipBuf = 0;
+  p.obscure = 0; p.shieldBroken = false; p.shieldRebuild = 0; p.blockBlend = 0; p.blocking = false; p.shieldPop = 0;
+}
+
+// ---- Research log: every death screen is saved in this browser (see log.html) ----
+const LOG_KEY = 'bladeTideV2.researchLog';
+function playerId() {                              // anonymous id, so runs from one browser can be grouped
+  try {
+    let id = localStorage.getItem('bladeTideV2.playerId');
+    if (!id) { id = 'p-' + Math.random().toString(36).slice(2, 10); localStorage.setItem('bladeTideV2.playerId', id); }
+    return id;
+  } catch (e) { return 'unknown'; }
+}
+function saveRunToLog() {
+  const s = stats, r2 = v => Math.round(v * 100) / 100;
+  const record = {
+    runId: 'r-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    playerId: playerId(),
+    date: new Date().toISOString(),
+    version: 'V2',
+    survivedSec: r2(elapsed),
+    roundsSurvived: s.rounds.filter(r => r.time !== null).length,
+    kills,
+    maxCombo: bestCombo,
+    avgSecBetweenAttacks: s.attacks > 1 ? r2((s.lastAttack - s.firstAttack) / (s.attacks - 1)) : null,
+    attacks: s.attacks,
+    groundSlams: s.slams,
+    boltsThrown: s.arrows,
+    maxBoltsBetweenComboResets: s.maxArrowsStreak,
+    shieldRaises: s.shieldUses,
+    shieldHits: s.shieldHits,
+    worstMapLossPct: Math.round(s.maxObscure * 100),
+    glassShatters: s.glassBreaks,
+    glassRebuildSec: settings.glassRebuild,
+    rounds: s.rounds.map(r => ({ round: r.n, weapon: r.weapon, shield: r.shield, shieldRaises: r.shieldUses, shieldHits: r.shieldHits,
+      mapLossPct: Math.round(r.obscure * 100), timeToFlagSec: r.time !== null ? r2(r.time) : null,
+      diedAfterSec: r.time === null ? r2(elapsed - roundStart) : null })),
+  };
+  try {
+    const log = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+    log.push(record);
+    localStorage.setItem(LOG_KEY, JSON.stringify(log));
+    return true;
+  } catch (e) { return false; }
+}
+
+// ---- Death screen: everything that was tracked ----
+function showDeathScreen() {
+  const s = stats, done = s.rounds.filter(r => r.time !== null);
+  const saved = saveRunToLog();
+  const avg = s.attacks > 1 ? ((s.lastAttack - s.firstAttack) / (s.attacks - 1)).toFixed(2) + ' s' : '—';
+  const pct = v => Math.round(v * 100) + '%';
+  const rows = [
+    ['Survived', fmtTime(elapsed)], ['Rounds survived', done.length],
+    ['Enemies killed', kills], ['Max combo', bestCombo],
+    ['Avg. time between attacks', avg], ['Ground slams', s.slams],
+    ['Bolts thrown', s.arrows], ['Most bolts between combo resets', s.maxArrowsStreak],
+    ['Times the shield was raised', s.shieldUses], ['Hits taken on the shield', s.shieldHits],
+    ['Worst map loss', pct(s.maxObscure)], ['Times the glass shield shattered', s.glassBreaks],
+  ];
+  const table = s.rounds.map(r => `<tr><td>${r.n}</td><td>${r.weapon}</td><td>${r.shield}</td><td>${r.shieldUses}</td><td>${r.shieldHits}</td><td>${pct(r.obscure)}</td>` +
+    `<td>${r.time !== null ? fmtTime(r.time) : 'fell after ' + fmtTime(elapsed - roundStart)}</td></tr>`).join('');
+  showOverlay(
+    '<div class="death"><h1>YOUR WEAPON IS GONE</h1>' +
+    '<div class="stats">' + rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('') + '</div>' +
+    '<table><tr><th>Round</th><th>Weapon</th><th>Shield</th><th>Shield raised</th><th>Shield hits</th><th>Map lost</th><th>Time to flag</th></tr>' + table + '</table>' +
+    `<p class="logged">${saved ? 'This run was saved to the research log. Press L to open it.' : 'This browser blocked saving to the research log.'}</p>` +
+    '<p class="go">Click or press R to try again</p></div>'
+  );
+}
+
+// ================= State =================
+let state = 'title', t = 0, frameDt = 0;
+let player, enemies = [], particles = [], orbs = [], shocks = [];
+let elapsed, phase, kills, combo, bestCombo, spawnTimer, banner, swingId, shake, overTimer, hurtT, hitStop, fovKick;
+let camYaw = 0, camPitch = 0.3;
+const tipWorld = new THREE.Vector3();
+const tmpV = new THREE.Vector3();
+
+function init() {
+  for (const e of enemies) scene.remove(e.g);
+  for (const p of particles) scene.remove(p.m);
+  for (const o of orbs) scene.remove(o.g);
+  for (const b of bolts) scene.remove(b.g);
+  bolts = [];
+  for (const s of shocks) { scene.remove(s.ring); scene.remove(s.disc); }
+  for (const s of plumeSegs) { s.a = s.w = s.z = s.wz = 0; }
+  player = {
+    y: 0, vy: 0, grounded: true, landT: 0, heavy: null, heavyCd: 0, stab: 0, thrust: 0,
+    aiming: false, aimBlend: 0, boltCd: 0, throwT: 0, jumps: 0, flipT: 0,
+    blocking: false, blockBlend: 0, obscure: 0, shieldBroken: false, shieldRebuild: 0, shieldPop: 0, whipBuf: 0,
+    spinYaw: 0, sTrailA: 0, sFrom: 0, sTo: 0,
+    px: 0, pz: 0, pvf: 0, prevYaw: 0,
+    x: 0, z: 0, r: 0.42, hp: MAX_HP, dispLen: 1, faceYaw: 0,
+    inv: 0, kbx: 0, kbz: 0, moveAmt: 0, walkPhase: 0, hurtAnim: 0, combatT: 0,
+    swinging: false, swingT: 0, swingDir: 1, cd: 0, bladeYaw: -0.22, prevBladeYaw: -0.22, bladePitch: -1.1, wristPitch: 0.75,
+    trailA: 0, trailFrom: 0, trailTo: 0, bladeFlash: 0,
+  };
+  enemies = []; particles = []; orbs = []; shocks = [];
+  elapsed = 0; phase = -1; kills = 0; combo = 0; bestCombo = 0; spawnTimer = 1.5;
+  banner = null; swingId = 0; shake = 0; overTimer = 0; hurtT = 0; hitStop = 0; fovKick = 0;
+  camYaw = 0; camPitch = 0.3;
+  playerG.visible = true;
+  playerG.position.set(0, 0, 0);
+  playerG.rotation.set(0, 0, 0);
+  player.dispLen = weaponLen();
+  round = 0; roundStart = 0; safe = null; rs = null; stats = newStats();
+  flag.active = false; flagG.visible = false;
+}
+
+// A new run starts at the round screen: pick a weapon and a shield for round 1
+function startGame() { init(); resetMoons(); openSelection(); }
+
+// ---- The tide ----
+// Enemy kinds arrive one per round (see beginRound), then everything comes at once.
+// A new moon rises each time a new kind joins.
+const PHASES = [
+  { types: () => [SKITTER] },                       // round 1: skitters
+  { types: () => [DUSKTOAD] },                      // round 2: dusktoads
+  { types: () => [HUSK] },                          // round 3: husks
+  { types: () => [SKITTER, DUSKTOAD, HUSK, HUSK] }, // round 4 on: everything at once
+];
+// Over time enemies come faster, in bigger numbers, and move quicker
+const spawnInterval = () => Math.max(0.45, 2.4 - elapsed * 0.012);
+const maxAlive = () => Math.min(30, 3 + Math.floor(elapsed / 12));
+const fmtTime = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function setBanner(text) { banner = { t: 2 }; hud.bt.textContent = text; }
+const swordLen = () => weaponLen();   // the weapon's length (or link count) follows its health
+
+// ================= Effects =================
+function burst(x, y, z, color, n, spd, geo = partGeo) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(geo, partMat(color));
+    m.position.set(x, y, z);
+    scene.add(m);
+    const a = Math.random() * Math.PI * 2, s = spd * (0.3 + Math.random() * 0.7);
+    const life = 0.4 + Math.random() * 0.45;
+    particles.push({ m, vx: Math.cos(a) * s, vy: 2 + Math.random() * 4, vz: Math.sin(a) * s, life, max: life, spin: 0 });
+  }
+}
+
+// Weapon breaking: what flies off depends on the weapon. A sword loses a piece of blade the
+// size of the lost length (so a long sword sheds a bigger piece), a mace loses a spike,
+// a whip loses a link.
+function breakSword(lost) {
+  const p = player;
+  const d = tmpV.set(tipWorld.x - (p.x), 0, tipWorld.z - (p.z)).normalize();
+  let chunkGeo = null, chunk;
+  if (weapon.kind === 'sword') {
+    chunkGeo = new THREE.BoxGeometry(0.1 * weapon.width, 0.025, Math.max(0.08, lost));
+    chunk = new THREE.Mesh(chunkGeo, bladeMat);
+    const jag = jaggedShape();                   // same break on the hand sword and the back-slung one
+    brokenTip.geometry.dispose();
+    brokenTip.geometry = tipGeo(jag);
+    bsBroken.geometry.dispose();
+    bsBroken.geometry = flatTipGeo(jag);
+  } else if (weapon.kind === 'mace') {
+    chunk = new THREE.Mesh(maceSpikeGeo, bladeMat);
+  } else {
+    chunk = new THREE.Mesh(linkGeo, bladeMat);
+  }
+  chunk.position.copy(tipWorld);
+  chunk.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+  scene.add(chunk);
+  particles.push({ m: chunk, vx: d.x * 4 + (Math.random() - 0.5) * 2, vy: 5, vz: d.z * 4 + (Math.random() - 0.5) * 2, life: 1.6, max: 1.6, spin: 14, ownGeo: chunkGeo });
+  for (let i = 0; i < 7; i++) {
+    const m = new THREE.Mesh(shardGeo, bladeMat);
+    m.position.copy(tipWorld);
+    scene.add(m);
+    const a = Math.random() * Math.PI * 2;
+    particles.push({ m, vx: Math.cos(a) * 3 + d.x * 2, vy: 2 + Math.random() * 4, vz: Math.sin(a) * 3 + d.z * 2, life: 1 + Math.random() * 0.5, max: 1.5, spin: 18 });
+  }
+}
+
+// ---- Ranged mode: combo stripes become thrown lightning bolts ----
+let bolts = [];
+const aimTarget = new THREE.Vector3(0, 1, -10), aimDir = new THREE.Vector3(), _bs = new THREE.Vector3();
+const boltMat = new THREE.MeshBasicMaterial({ color: 0xffd23a, fog: false });
+const boltGlowMat = new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xffc830, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+const boltGeo = new THREE.BoxGeometry(0.06, 0.06, 0.7);
+function makeBoltVisual(size = 1) {
+  const g = new THREE.Group();
+  g.scale.setScalar(size);
+  const core = new THREE.Mesh(boltGeo, boltMat);
+  const fork = new THREE.Mesh(boltGeo, boltMat);           // a second jagged strand for a crackling look
+  fork.scale.set(0.6, 0.6, 0.6);
+  const glow = new THREE.Sprite(boltGlowMat);
+  glow.scale.setScalar(0.9);
+  g.add(core, fork, glow);
+  return { g, core, fork };
+}
+function crackle(v) {
+  v.core.rotation.z = Math.random() * Math.PI;
+  v.core.scale.x = 0.5 + Math.random();
+  v.fork.position.set((Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.2);
+  v.fork.rotation.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0);
+}
+// Aim line: a faint crackling lightning arc from the held bolt to the aim point, whose glowing
+// endpoint is the crosshair
+const AIM_PTS = 14;
+const aimLineGeo = new THREE.BufferGeometry();
+aimLineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(AIM_PTS * 3), 3));
+const aimLine = new THREE.Line(aimLineGeo, new THREE.LineBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+aimLine.frustumCulled = false;
+aimLine.visible = false;
+scene.add(aimLine);
+const aimDot = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xffd23a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
+aimDot.visible = false;
+scene.add(aimDot);
+const _tip = new THREE.Vector3();
+function updateAimLine() {
+  const p = player, show = p.aimBlend > 0.5 && state === 'play';
+  // with no ammo you still aim, but there is no line or crosshair
+  aimDot.visible = show && combo > 0;
+  aimLine.visible = show && combo > 0;
+  if (!show) return;
+  heldBolt.localToWorld(_tip.set(0, 0, -0.6));                 // front end of the bolt in hand
+  const pos = aimLineGeo.attributes.position, len = _tip.distanceTo(aimTarget);
+  for (let i = 0; i < AIM_PTS; i++) {
+    const u = i / (AIM_PTS - 1), j = i === 0 || i === AIM_PTS - 1 ? 0 : 0.12 * Math.min(1, len / 6);
+    pos.setXYZ(i,
+      lerp(_tip.x, aimTarget.x, u) + (Math.random() - 0.5) * j,
+      lerp(_tip.y, aimTarget.y, u) + (Math.random() - 0.5) * j,
+      lerp(_tip.z, aimTarget.z, u) + (Math.random() - 0.5) * j);
+  }
+  pos.needsUpdate = true;
+  aimDot.position.copy(aimTarget);
+  aimDot.scale.setScalar((0.5 + camera.position.distanceTo(aimTarget) * 0.035) * (combo > 0 ? 1 : 0.6));
+  aimDot.material.color.setHex(combo > 0 ? 0xffd23a : 0x6a6050);  // dim when out of stripes
+}
+
+// Where the centre of the screen points: the first enemy along that ray, else the ground, else far away
+function updateAimTarget() {
+  camera.updateMatrixWorld();
+  camera.getWorldDirection(aimDir);
+  const cp = camera.position;
+  let best = 40;
+  for (const e of enemies) {
+    if (e.state === 'dying' || e.state === 'spawn') continue;
+    const cx = e.x - cp.x, cy = 0.7 - cp.y, cz = e.z - cp.z;
+    const tca = cx * aimDir.x + cy * aimDir.y + cz * aimDir.z;
+    if (tca < 2) continue;
+    const d2 = cx * cx + cy * cy + cz * cz - tca * tca, rr = (e.r + 0.35) ** 2;
+    if (d2 < rr) best = Math.min(best, tca - Math.sqrt(rr - d2));
+  }
+  if (aimDir.y < -0.01) best = Math.min(best, -cp.y / aimDir.y);
+  aimTarget.copy(cp).addScaledVector(aimDir, best);
+}
+function throwBolt() {
+  const p = player;
+  if (state !== 'play' || !p.aiming || p.boltCd > 0) return;
+  heldBolt.getWorldPosition(_bs);
+  if (combo <= 0) { burst(_bs.x, _bs.y, _bs.z, 0x6a6050, 4, 1.5); p.boltCd = 0.3; return; }   // no stripes left
+  combo--;                                                     // each throw spends one stripe
+  stats.arrows++;
+  stats.arrowsStreak++;
+  stats.maxArrowsStreak = Math.max(stats.maxArrowsStreak, stats.arrowsStreak);
+  noteAttack();
+  p.boltCd = BOLT_COOLDOWN;
+  p.throwT = 0.15;
+  const dir = new THREE.Vector3().subVectors(aimTarget, _bs).normalize();
+  const v = makeBoltVisual(2.4);                               // thrown bolts are big and bright
+  v.g.position.copy(_bs);
+  v.g.lookAt(_bs.x + dir.x, _bs.y + dir.y, _bs.z + dir.z);
+  scene.add(v.g);
+  // the bolt ends exactly at the aim point (unless something gets in the way first)
+  bolts.push({ ...v, pos: _bs.clone(), vel: dir.multiplyScalar(BOLT_SPEED), life: 1.3, left: _bs.distanceTo(aimTarget) + 0.2, end: aimTarget.clone() });
+  shake = Math.max(shake, 0.06);
+  burst(_bs.x, _bs.y, _bs.z, 0xffd23a, 5, 2);
+}
+function segDist3(c, a, b) {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, l2 = abx * abx + aby * aby + abz * abz;
+  const k = l2 ? clamp(((c.x - a.x) * abx + (c.y - a.y) * aby + (c.z - a.z) * abz) / l2, 0, 1) : 0;
+  return Math.hypot(c.x - (a.x + abx * k), c.y - (a.y + aby * k), c.z - (a.z + abz * k));
+}
+function updateBolts(dt) {
+  const center = new THREE.Vector3();
+  bolts = bolts.filter(b => {
+    const prev = b.pos.clone();
+    b.pos.addScaledVector(b.vel, dt);
+    b.life -= dt;
+    b.g.position.copy(b.pos);
+    crackle(b);
+    if (Math.random() < 0.7) {                                // sparkling trail
+      const m = new THREE.Mesh(partGeo, partMat(0xffd23a));
+      m.position.copy(prev);
+      scene.add(m);
+      particles.push({ m, vx: (Math.random() - 0.5), vy: Math.random(), vz: (Math.random() - 0.5), life: 0.25, max: 0.25, spin: 0 });
+    }
+    b.left -= BOLT_SPEED * dt;
+    let done = b.life <= 0;
+    for (const e of enemies) {
+      if (done || e.state === 'dying' || e.state === 'spawn') continue;
+      center.set(e.x, 0.7, e.z);
+      if (segDist3(center, prev, b.pos) < e.r + 0.45) {
+        swingId++;
+        hitEnemy(e, true);                                     // a bolt kills anything in one hit, but doesn't add to the combo
+        e.vx += b.vel.x * 0.15; e.vz += b.vel.z * 0.15;
+        burst(b.pos.x, b.pos.y, b.pos.z, 0xffe070, 14, 5);
+        done = true;
+      }
+    }
+    if (!done && b.left <= 0) { burst(b.end.x, b.end.y, b.end.z, 0xffd23a, 12, 4); done = true; }   // reached the aim point
+    if (!done && b.pos.y <= 0.05) { burst(b.pos.x, 0.1, b.pos.z, 0xffd23a, 10, 4); done = true; }
+    if (done) scene.remove(b.g);
+    return !done;
+  });
+}
+
+// A blood kill gives back what one ordinary enemy hit takes from your weapon
+function spawnOrbs(x, y, z) {
+  const heal = weapon.loss / ORBS_PER_KILL;
+  for (let i = 0; i < ORBS_PER_KILL; i++) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(orbCoreGeo, orbCoreMat), new THREE.Mesh(orbHaloGeo, orbHaloMat));
+    g.position.set(x, y, z);
+    scene.add(g);
+    const a = Math.random() * Math.PI * 2;
+    orbs.push({ g, heal, v: new THREE.Vector3(Math.cos(a) * 3, 4 + Math.random() * 3, Math.sin(a) * 3), age: 0, ph: Math.random() * 6 });
+  }
+}
+
+// ================= Actions =================
+function swing() {
+  if (state !== 'play' || player.swinging || player.heavy || player.cd > 0 || player.blocking) return;
+  const p = player;
+  noteAttack();
+  p.swinging = true;
+  p.swingT = 0;
+  p.swingDir *= -1;
+  p.faceYaw = camYaw;
+  p.stab = stabAmount();
+  swingId++;
+  p.bladeYaw = p.prevBladeYaw = p.swingDir * swingArc() / 2;
+  p.trailFrom = p.bladeYaw;
+}
+
+// Low health turns the wide sweep into a forward stab (0 = sweep, 1 = full stab)
+const stabAmount = () => weapon.kind === 'sword' ? clamp((45 - player.hp) / 30, 0, 1) : 0;   // swords only
+const swingArc = () => SWING_ARC * (1 - player.stab) + 0.3 * player.stab;
+
+// Jump from the ground, or once more in mid-air (double jump with a forward flip)
+function jump() {
+  const p = player;
+  if (state !== 'play' || p.heavy) return;
+  if (p.grounded) {
+    p.vy = JUMP_VEL;
+    p.jumps = 1;
+  } else if (p.jumps < 2) {
+    p.vy = DOUBLE_JUMP_VEL * shieldDef.jump2;     // a heavy tower shield weighs down the second jump
+    p.jumps = 2;
+    p.flipT = 0.001;
+    burst(p.x, p.y + 0.2, p.z, 0x8a7060, 10, 3);
+    burst(p.x, p.y + 0.2, p.z, 0xff3a2a, 6, 2);
+  } else return;
+  p.grounded = false;
+  for (const s of plumeSegs) s.w += 4;
+}
+
+// RMB on the ground: hold to charge (mace drawn back across the body), release to spin 360°.
+// The spin hits everything the mace passes through, so its reach is the mace's length.
+// RMB in mid-air: raise the mace and dive down into a ground slam that hits all around you.
+function heavy() {
+  const p = player;
+  if (state !== 'play' || p.heavy || p.heavyCd > 0 || p.blocking) return;
+  p.swinging = false;
+  p.thrust = 0;
+  p.trailA = 0;
+  if (!p.grounded && p.y > 0.3) {
+    p.heavy = { phase: 'plunge', t: 0, recT: 0, charge: 0 };
+    p.faceYaw = camYaw;
+    p.vy = Math.max(p.vy, 3);
+    return;
+  }
+  p.heavy = { phase: 'charge', t: 0, charge: 0, spinT: 0, recT: 0, a: 0, prevA: 0, hits: 1, full: false };
+}
+
+// Ground slam: the shield is driven into the ground, so its size sets the area.
+// It hits twice as hard as a normal weapon hit. A glass shield shatters on the slam.
+function slamImpact() {
+  const p = player;
+  swingId++;
+  noteAttack();
+  stats.slams++;
+  const R = p.shieldBroken ? 2.4 : shieldDef.slamR;
+  for (const e of enemies) {
+    if (e.state === 'dying') continue;
+    if (Math.hypot(e.x - p.x, e.z - p.z) - e.r <= R) {
+      hitEnemy(e, false, 2);
+      e.vx *= 1.8; e.vz *= 1.8;
+    }
+  }
+  if (shieldDef.glass) breakGlass();
+  shake = 0.6; hitStop = 0.12; fovKick = 5;
+  const mk = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(shockGeo, mk(0xff3a2a));
+  const disc = new THREE.Mesh(shockDiscGeo, mk(0xb01010));
+  ring.position.set(p.x, 0.05, p.z);
+  disc.position.set(p.x, 0.03, p.z);
+  scene.add(ring, disc);
+  shocks.push({ ring, disc, R, life: 0.4, max: 0.4 });
+  burst(p.x, 0.2, p.z, 0x3a2a28, 30, 10);
+  burst(p.x, 0.3, p.z, 0xff3b2b, 14, 7);
+}
+
+function spawnEnemy() {
+  const types = PHASES[Math.max(0, phase)].types();
+  const T = types[Math.floor(Math.random() * types.length)];
+  // Blood enemies (the only healers) get more common the lower your health is
+  const lowHp = clamp((60 - player.hp) / 50, 0, 1);
+  const elite = Math.random() < ELITE_CHANCE + lowHp * 0.35;
+  const parts = T === SKITTER ? buildSkitter(elite) : T === DUSKTOAD ? buildDusktoad(elite) : buildHusk(elite);
+  const { x, z } = spawnPoint();
+  parts.elite = elite;
+  scene.add(parts.g);
+  const base = 2.9 + Math.min(2.4, elapsed * 0.012);
+  enemies.push(Object.assign(parts, {
+    T, x, z, vx: 0, vz: 0, r: T.r, yaw: Math.atan2(player.x - x, player.z - z),
+    speed: T === SKITTER ? base * 1.7 : T === DUSKTOAD ? base * 1.2 : base + Math.random() * 0.6,
+    hp: 100, hitBy: -1,   // every enemy has 100% health; blood versions are no tougher flash: 0, hurtT: 0, phase: Math.random() * 6,
+    state: 'spawn', stateT: 0, lx: 0, lz: 0, hitDone: false, dead: false,
+  }));
+  burst(x, 0.1, z, 0x3a3540, 12, 3);
+}
+
+// Enemies rise out of the ground all over the field, with most of them ahead of where
+// you're looking, so running in one direction doesn't leave them all behind you
+function spawnPoint() {
+  const f = fwd(camYaw), heading = Math.atan2(f.z, f.x);
+  const ahead = Math.random() < 0.6;
+  const a = ahead ? heading + (Math.random() - 0.5) * 2.4 : Math.random() * Math.PI * 2;
+  const d = 15 + Math.random() * 12;             // out beyond the fog
+
+  return { x: player.x + Math.cos(a) * d, z: player.z + Math.sin(a) * d };
+}
+
+function setState(e, s) { e.state = s; e.stateT = 0; }
+
+// Damage is a share of the enemy's 100%: weapon impact x how much this species takes.
+// `mult` doubles it for slams and fully charged spins; a bolt always kills.
+function hitEnemy(e, byBolt = false, mult = 1) {
+  const p = player;
+  e.hitBy = swingId;
+  e.hp -= byBolt ? e.hp : weaponImpact() * e.T.taken * 100 * mult;
+  e.flash = 0.1;
+  e.hurtT = 0.3;
+  const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
+  const kb = weapon.kind === 'mace' ? 13 : 9;    // the mace knocks enemies back harder
+  e.vx = (dx / d) * kb; e.vz = (dz / d) * kb;
+  shake = Math.max(shake, weapon.kind === 'mace' ? 0.24 : 0.15);
+  fovKick = 2.5;
+  burst(e.x, 0.9, e.z, 0xff3b3b, 8, 4);
+  if (e.hp <= 0.5) {
+    setState(e, 'dying');
+    kills++;
+    if (!byBolt) {                            // kills in a row without taking a hit; bolts spend it, never earn it
+      combo++;
+      bestCombo = Math.max(bestCombo, combo);
+    }
+    hitStop = 0.09;
+    e.vx *= 1.4; e.vz *= 1.4;
+  } else {
+    hitStop = 0.05;
+    setState(e, 'recover');
+  }
+}
+
+function damagePlayer(e) {
+  const p = player;
+  if (p.inv > 0 || state !== 'play') return;
+  // diving into and landing a ground slam can't be interrupted
+  if (p.heavy && (p.heavy.phase === 'plunge' || p.heavy.phase === 'slammed')) return;
+  // a raised shield takes hits from the front instead of your weapon
+  if (p.blockBlend > 0.6 && !p.shieldBroken) {
+    const f = fwd(p.faceYaw), dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
+    if ((dx * f.x + dz * f.z) / d > 0.34) { shieldHit(e); return; }
+  }
+  const before = p.dispLen;
+  p.hp = Math.max(0, p.hp - weapon.loss);   // same % for every weapon (the whip loses exactly one link)
+  p.inv = 0.8;
+  p.hurtAnim = 1;
+  hurtT = 1;
+  combo = 0;
+  stats.arrowsStreak = 0;
+  shake = 0.45;
+  hitStop = 0.1;
+  fovKick = -4;
+  const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1;
+  p.kbx = (dx / d) * 11; p.kbz = (dz / d) * 11;
+  burst(p.x, 1.1, p.z, 0xff5a5a, 10, 4);
+  const after = swordLen();
+  breakSword(before - after);
+  p.dispLen = after;
+  if (p.hp <= 0) gameOver();
+}
+
+function gameOver() {
+  state = 'over';
+  overTimer = 0.8;
+  burst(player.x, 1, player.z, 0xff3b3b, 40, 7);
+  burst(player.x, 1, player.z, 0x6b7280, 20, 5);
+  playerG.visible = false;
+  shake = 0.6;
+  if (document.pointerLockElement) document.exitPointerLock();
+  showDeathScreen();
+}
+
+// ================= Update =================
+function update(dt) {
+  t += dt;
+  updateMoons(dt);
+
+  for (const pt of particles) {
+    pt.vy -= 14 * dt;
+    pt.m.position.x += pt.vx * dt; pt.m.position.y += pt.vy * dt; pt.m.position.z += pt.vz * dt;
+    if (pt.m.position.y < 0.05) { pt.m.position.y = 0.05; pt.vy *= -0.35; pt.vx *= 0.6; pt.vz *= 0.6; pt.spin *= 0.5; }
+    if (pt.spin) { pt.m.rotation.x += pt.spin * dt; pt.m.rotation.y += pt.spin * 0.7 * dt; }
+    pt.life -= dt;
+    pt.m.scale.setScalar(Math.max(0.01, Math.min(1, pt.life / pt.max * 2)));
+  }
+  particles = particles.filter(pt => {
+    if (pt.life > 0) return true;
+    scene.remove(pt.m);
+    if (pt.ownGeo) pt.ownGeo.dispose();
+    return false;
+  });
+  shake = Math.max(0, shake - dt * 1.5);
+  hurtT = Math.max(0, hurtT - dt * 1.8);
+  fovKick *= Math.pow(0.002, dt);
+  shocks = shocks.filter(s => {
+    s.life -= dt;
+    const k = 1 - s.life / s.max;
+    const sc = s.R * (0.25 + 0.75 * easeOut(k));
+    s.ring.scale.setScalar(sc);
+    s.disc.scale.setScalar(sc);
+    s.ring.material.opacity = 0.9 * (1 - k);
+    s.disc.material.opacity = 0.35 * (1 - k) * (1 - k);
+    if (s.life > 0) return true;
+    scene.remove(s.ring); scene.remove(s.disc);
+    s.ring.material.dispose(); s.disc.material.dispose();
+    return false;
+  });
+
+  if (state === 'over') { overTimer -= dt; return; }
+  if (state !== 'play') return;
+
+  const p = player;
+
+  if (keys.KeyQ) camYaw += 2.6 * dt;
+  if (keys.KeyE) camYaw -= 2.6 * dt;
+
+  // Movement relative to the camera
+  const f = fwd(camYaw), r = right(camYaw);
+  let mf = 0, mr = 0;
+  if (keys.KeyW || keys.ArrowUp) mf += 1;
+  if (keys.KeyS || keys.ArrowDown) mf -= 1;
+  if (keys.KeyD || keys.ArrowRight) mr += 1;
+  if (keys.KeyA || keys.ArrowLeft) mr -= 1;
+  const moving = mf !== 0 || mr !== 0;
+  let mvx = 0, mvz = 0;
+  if (moving) { const l = Math.hypot(mf, mr); mvx = (f.x * mf + r.x * mr) / l; mvz = (f.z * mf + r.z * mr) / l; }
+  const spd = PLAYER_SPEED * (p.heavy ? 0.25 : p.swinging ? 0.55 : p.aiming ? 0.6 : p.blocking ? shieldDef.slow : 1);
+  p.x += mvx * spd * dt + p.kbx * dt;
+  p.z += mvz * spd * dt + p.kbz * dt;
+  p.kbx *= Math.pow(0.002, dt); p.kbz *= Math.pow(0.002, dt);
+  p.moveAmt = lerp(p.moveAmt, moving ? 1 : 0, Math.min(1, dt * 10));
+  p.walkPhase += dt * 11 * p.moveAmt;
+
+  // Facing: toward the camera while fighting, otherwise toward where you walk
+  p.combatT = Math.max(0, p.combatT - dt);
+  let targetYaw = p.faceYaw;
+  if (p.swinging || p.heavy || p.aiming || p.blocking || p.combatT > 0) targetYaw = camYaw;
+  else if (moving) targetYaw = Math.atan2(-mvx, -mvz);
+  p.faceYaw += angDiff(p.faceYaw, targetYaw) * Math.min(1, dt * (p.swinging ? 30 : 12));
+
+  // Small step forward at the start of a swing
+  if (p.swinging && p.swingT < SWING_TIME * 0.5) { const ff = fwd(p.faceYaw), st = 3 * (1 + p.stab); p.x += ff.x * st * dt; p.z += ff.z * st * dt; }
+
+
+  // Jumping
+  const wasAir = !p.grounded;
+  p.vy -= GRAVITY * dt;
+  p.y += p.vy * dt;
+  if (p.y <= 0) {
+    if (wasAir) {
+      p.landT = clamp(-p.vy / 14, 0.3, 1);
+      burst(p.x, 0.1, p.z, 0x3a3540, 8, 3);
+      for (const s of plumeSegs) s.w += 5;
+    }
+    p.y = 0; p.vy = 0; p.grounded = true; p.jumps = 0; p.flipT = 0;
+  } else p.grounded = false;
+  p.landT = Math.max(0, p.landT - dt * 5);
+  if (p.flipT > 0) { p.flipT += dt; if (p.flipT >= 0.5) p.flipT = 0; }   // double-jump flip lasts 0.5 s
+  p.heavyCd = Math.max(0, p.heavyCd - dt);
+  updateCloth(dt);
+  p.inv = Math.max(0, p.inv - dt);
+  p.cd = Math.max(0, p.cd - dt);
+  p.hurtAnim = Math.max(0, p.hurtAnim - dt * 3);
+  p.bladeFlash = Math.max(0, p.bladeFlash - dt);
+  p.trailA = Math.max(0, p.trailA - dt * 6);
+  if (!(p.heavy && p.heavy.phase === 'spin')) p.sTrailA = Math.max(0, p.sTrailA - dt * 5);
+
+  // Shift raises the shield; its map refreshes several times a second
+  updateShield(dt);
+  // Holding LMB past the threshold starts the charged attack
+  if (mouseDown && !lmbUsed) {
+    lmbHeld += dt;
+    if (lmbHeld >= HOLD_TIME && !p.heavy && !p.swinging && !p.aiming && !p.blocking) { heavy(); lmbUsed = true; }
+  }
+  // Ranged mode while RMB is held
+  p.aiming = rmbDown && !p.heavy && !p.swinging && !p.blocking;
+  p.aimBlend = lerp(p.aimBlend, p.aiming ? 1 : 0, Math.min(1, dt * 10));
+  p.boltCd = Math.max(0, p.boltCd - dt);
+  p.throwT = Math.max(0, p.throwT - dt);
+
+  // Swing and hit detection (on the ground plane, from the right shoulder)
+  const fr = right(p.faceYaw);
+  let sx = p.x + fr.x * 0.45, sz = p.z + fr.z * 0.45;
+  if (p.swinging) {
+    p.prevBladeYaw = p.bladeYaw;
+    p.swingT += dt;
+    const k = Math.min(1, p.swingT / SWING_TIME);
+    const arc = swingArc();
+    p.bladeYaw = p.swingDir * arc / 2 - p.swingDir * arc * easeOut(k);
+    // Stab: the arm thrusts forward and pulls back
+    p.thrust = Math.sin(k * Math.PI) * 0.7 * p.stab;
+    const ff = fwd(p.faceYaw);
+    sx += ff.x * p.thrust; sz += ff.z * p.thrust;
+    p.trailTo = p.bladeYaw;
+    p.trailA = 1;
+    p.bladePitch = lerp(p.bladePitch, 0, Math.min(1, dt * 40));
+    const reach = weaponReach();
+    for (const e of enemies) {
+      if (e.hitBy === swingId || e.state === 'dying') continue;
+      for (let i = 0; i <= 5; i++) {
+        const Y = p.faceYaw + p.prevBladeYaw + (p.bladeYaw - p.prevBladeYaw) * (i / 5);
+        const bx = sx - Math.sin(Y) * reach, bz = sz - Math.cos(Y) * reach;
+        if (segDist(e.x, e.z, sx, sz, bx, bz) < e.r + 0.08) { hitEnemy(e); break; }
+      }
+    }
+    if (k >= 1) { p.swinging = false; p.cd = SWING_COOLDOWN; p.combatT = 0.5; p.thrust = 0; }
+  } else if (p.heavy) {
+    const h = p.heavy;
+    h.t += dt;
+    if (h.phase === 'plunge') {
+      p.bladeYaw = lerp(p.bladeYaw, 0, Math.min(1, dt * 14));
+      p.bladePitch = lerp(p.bladePitch, 1.8, Math.min(1, dt * 14));   // mace raised overhead
+      if (h.t > 0.12) p.vy = -22;                                       // dive
+      if (p.grounded) { slamImpact(); h.phase = 'slammed'; p.bladePitch = -0.5; }
+    } else if (h.phase === 'slammed') {
+      h.recT += dt;
+      if (h.recT >= 0.3) { p.heavy = null; p.heavyCd = HEAVY_COOLDOWN; p.combatT = 0.5; }
+    } else if (h.phase === 'charge') {
+      h.charge = Math.min(1, h.t / SPIN_FULL_CHARGE);
+      p.bladeYaw = lerp(p.bladeYaw, 1.9, Math.min(1, dt * 12));      // sword drawn back across the body
+      p.bladePitch = lerp(p.bladePitch, 0.15, Math.min(1, dt * 12));
+      if (h.charge >= 1 && !h.full) {                               // fully charged: flash so you feel it
+        h.full = true;
+        p.bladeFlash = 0.12;
+        burst(tipWorld.x, tipWorld.y, tipWorld.z, 0xffb0b0, 10, 3);
+      }
+      if (!mouseDown && h.t >= SPIN_MIN_CHARGE) {
+        h.phase = 'spin';
+        h.hits = h.full ? 2 : 1;
+        noteAttack();
+        h.a = h.prevA = 0;
+        swingId++;
+        p.sFrom = p.faceYaw - Math.PI / 2;
+      }
+    } else if (h.phase === 'spin') {
+      h.spinT += dt;
+      const k = Math.min(1, h.spinT / SPIN_TIME);
+      h.prevA = h.a;
+      h.a = -Math.PI * 2 * easeOut(k);                                // one full turn, clockwise from above
+      p.spinYaw = h.a;
+      p.bladeYaw = lerp(p.bladeYaw, -Math.PI / 2, Math.min(1, dt * 30)); // arm straight out to the side
+      p.bladePitch = lerp(p.bladePitch, -0.05, Math.min(1, dt * 30));
+      p.sTo = p.faceYaw + h.a - Math.PI / 2;
+      p.sTrailA = 1;
+      const reach = weaponReach();
+      for (const e of enemies) {
+        if (e.hitBy === swingId || e.state === 'dying') continue;
+        for (let i = 0; i <= 8; i++) {
+          const A = p.faceYaw + h.prevA + (h.a - h.prevA) * (i / 8);
+          const rr = right(A);
+          const shx = p.x + rr.x * 0.45, shz = p.z + rr.z * 0.45;
+          const Y = A + p.bladeYaw;
+          if (segDist(e.x, e.z, shx, shz, shx - Math.sin(Y) * reach, shz - Math.cos(Y) * reach) < e.r + 0.08) {
+            hitEnemy(e, false, h.hits);                   // a full charge hits twice as hard
+            e.vx *= 1.3 + h.charge * 0.7; e.vz *= 1.3 + h.charge * 0.7;
+            break;
+          }
+        }
+      }
+      if (k >= 1) { h.phase = 'recover'; p.spinYaw = 0; }
+    } else {
+      h.recT += dt;
+      if (h.recT >= SPIN_RECOVER) { p.heavy = null; p.heavyCd = HEAVY_COOLDOWN; p.combatT = 0.5; }
+    }
+  } else if (p.aiming) {
+    // Ranged mode: the arm points the held bolt straight at the spot under the screen's centre
+    const shx = p.x + fr.x * 0.45, shz = p.z + fr.z * 0.45, shy = p.y + 1.4;
+    const ax = aimTarget.x - shx, ay = aimTarget.y - shy, az = aimTarget.z - shz;
+    const yawTo = Math.atan2(-ax, -az), pitchTo = Math.atan2(ay, Math.hypot(ax, az));
+    const kick = p.throwT > 0 ? p.throwT / 0.15 : 0;      // small recoil after a throw
+    p.bladeYaw = lerp(p.bladeYaw, angDiff(p.faceYaw, yawTo), Math.min(1, dt * 25));
+    p.bladePitch = lerp(p.bladePitch, pitchTo + kick * 0.5, Math.min(1, dt * 25));
+  } else {
+    // Relaxed idle: arm hangs low at the side, wrist cocked so the blade angles
+    // forward and down with the tip near the ground; it sways a little as you walk
+    p.bladeYaw = lerp(p.bladeYaw, -0.22, Math.min(1, dt * 10));
+    p.bladePitch = lerp(p.bladePitch, -1.1 + Math.sin(p.walkPhase) * 0.12 * p.moveAmt, Math.min(1, dt * 8));
+  }
+  // Wrist joint: bent in the idle pose, straight for every attack
+  const wristTarget = !p.swinging && !p.heavy && !p.aiming ? 0.75 : 0;
+  updateBolts(dt);
+  p.wristPitch = lerp(p.wristPitch || 0, wristTarget, Math.min(1, dt * (wristTarget ? 8 : 40)));
+
+  // Shown sword length: snaps down when broken, grows smoothly when healed
+  const target = swordLen();
+  if (target < p.dispLen) p.dispLen = target;
+  else p.dispLen = Math.min(target, p.dispLen + 1.8 * dt);
+
+  playerG.updateMatrixWorld(true);
+  tipAnchor.getWorldPosition(tipWorld);
+
+  updateEnemies(dt);
+  updateOrbs(dt);
+
+  // The tide keeps coming until you reach the flag; inside the safe zone it holds off
+  elapsed += dt;
+  updateRound(dt);
+  if (state !== 'play') return;
+  spawnTimer -= dt;
+  if (spawnTimer <= 0 && !safe) {
+    const alive = enemies.filter(e => e.state !== 'dying').length;
+    if (alive < maxAlive()) spawnEnemy();
+    spawnTimer = spawnInterval();
+  }
+  if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
+}
+
+function updateEnemies(dt) {
+  const p = player;
+  for (const e of enemies) {
+    e.flash = Math.max(0, e.flash - dt);
+    e.hurtT = Math.max(0, e.hurtT - dt);
+    e.stateT += dt;
+    e.x += e.vx * dt; e.z += e.vz * dt;
+    e.vx *= Math.pow(0.004, dt); e.vz *= Math.pow(0.004, dt);
+    const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1;
+    const T = e.T;
+    // "behind" = outside your view while you're aiming (the enemy sits opposite the camera's facing)
+    const cf = fwd(camYaw);
+    const behind = p.aiming && (-dx * cf.x - dz * cf.z) / d < -0.15;
+
+    if (e.state === 'spawn') { if (e.stateT >= 0.6) setState(e, 'chase'); continue; }
+    if (e.state === 'dying') { if (e.stateT >= 0.35) e.dead = true; continue; }
+    if (e.state !== 'lunge') e.yaw += angDiff(e.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
+
+    if (e.state === 'chase' && d > 34) {
+      // Left far behind: sink away and rise again somewhere ahead
+      burst(e.x, 0.1, e.z, 0x2a1a1c, 10, 3);
+      const sp = spawnPoint();
+      e.x = sp.x; e.z = sp.z; e.vx = e.vz = 0;
+      setState(e, 'spawn');
+      burst(e.x, 0.1, e.z, 0x2a1a1c, 12, 3);
+      continue;
+    }
+    if (e.state === 'chase') {
+      // break into a charge once close; while you aim, enemies behind you hang back instead
+      const sp = behind ? e.speed * 0.4 : e.speed * (d < 8 ? 1.35 : 1);
+      e.x += dx / d * sp * dt; e.z += dz / d * sp * dt;
+      e.phase += dt * sp * 3.2;
+      if (d < e.r + p.r + T.range) {
+        setState(e, 'windup');
+        if (T === HUSK) e.hand = 1 - e.hand;             // alternate claws
+      }
+    } else if (e.state === 'windup') {
+      if (T === HUSK) { e.x += dx / d * e.speed * 0.4 * dt; e.z += dz / d * e.speed * 0.4 * dt; }  // keeps pressing in
+      if (e.stateT >= T.windup * (behind ? 2.2 : 1)) {    // slower to strike from behind while you aim
+        setState(e, 'lunge');
+        e.lx = dx / d; e.lz = dz / d; e.hitDone = false;
+        if (T === DUSKTOAD) e.lashLen = Math.min(T.reach, d);
+      }
+    } else if (e.state === 'lunge') {
+      e.phase += dt * 20;
+      const facing = Math.abs(angDiff(e.yaw, Math.atan2(dx, dz))) < 0.7;
+      if (T.attack === 'pounce') {                       // skitter: leap and bite with the pincers
+        e.x += e.lx * T.lungeSpeed * dt; e.z += e.lz * T.lungeSpeed * dt;
+        if (!e.hitDone && d < e.r + p.r + 0.2 && p.y < 0.7) { e.hitDone = true; damagePlayer(e); }
+      } else if (T.attack === 'claw') {                  // husk: step in and rake with one claw
+        e.x += e.lx * 2.5 * dt; e.z += e.lz * 2.5 * dt;
+        if (!e.hitDone && e.stateT >= 0.1) { e.hitDone = true; if (d < e.r + p.r + T.reach && facing && p.y < 1.0) damagePlayer(e); }
+      } else if (T.attack === 'tongue') {                // dusktoad: tongue snaps out to full length
+        // jumping over the tongue makes it miss
+        if (!e.hitDone && e.stateT >= T.lashOut) { e.hitDone = true; if (d < e.lashLen + p.r + 0.3 && facing && p.grounded) damagePlayer(e); }
+      }
+      if (e.stateT >= T.lungeTime) setState(e, 'recover');
+    } else if (e.state === 'recover') {
+      e.x += dx / d * e.speed * 0.5 * dt; e.z += dz / d * e.speed * 0.5 * dt;
+      if (e.stateT >= T.recover) setState(e, 'chase');
+    }
+  }
+
+  // Keep enemies from stacking
+  for (let i = 0; i < enemies.length; i++) {
+    const a = enemies[i];
+    if (a.state === 'dying' || a.state === 'spawn') continue;
+    for (let j = i + 1; j < enemies.length; j++) {
+      const b = enemies[j];
+      if (b.state === 'dying' || b.state === 'spawn') continue;
+      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.01;
+      const overlap = a.r + b.r - d;
+      if (overlap > 0) { const ox = dx / d * overlap / 2, oz = dz / d * overlap / 2; a.x -= ox; a.z -= oz; b.x += ox; b.z += oz; }
+    }
+  }
+
+  enemies = enemies.filter(e => {
+    if (!e.dead) return true;
+    scene.remove(e.g);
+    e.mat.dispose();
+    const c = e.elite ? 0xff2a2a : e.T === SKITTER ? 0xffa040 : e.T === DUSKTOAD ? 0x8aff30 : 0xb07cff;
+    burst(e.x, 0.8, e.z, c, 22, 6);
+    burst(e.x, 0.8, e.z, 0xd8cfc0, 6, 5, shardGeo);
+    if (e.elite) spawnOrbs(e.x, 1.0, e.z);
+    return false;
+  });
+}
+
+// Orbs pop out of a dead enemy, then get pulled into the sword tip
+function updateOrbs(dt) {
+  const p = player;
+  orbs = orbs.filter(o => {
+    o.age += dt;
+    const pos = o.g.position;
+    if (o.age < 0.35) {
+      o.v.y -= 9 * dt;
+      o.v.multiplyScalar(Math.pow(0.3, dt));
+    } else {
+      tmpV.subVectors(tipWorld, pos);
+      const dist = tmpV.length();
+      tmpV.normalize().multiplyScalar(8 + o.age * 18);
+      o.v.lerp(tmpV, Math.min(1, dt * 10));
+      if (dist < 0.35 || o.age > 4) {
+        scene.remove(o.g);
+        if (state === 'play') {
+          if (weapon.kind === 'whip') {                   // the whip only heals in whole links
+            p.whipBuf += o.heal;
+            while (p.whipBuf >= 9.99) { p.whipBuf -= 10; p.hp = Math.min(MAX_HP, p.hp + 10); }
+          } else p.hp = Math.min(MAX_HP, p.hp + o.heal);
+          p.bladeFlash = 0.12;
+          burst(tipWorld.x, tipWorld.y, tipWorld.z, 0xffb0b0, 4, 2);
+        }
+        return false;
+      }
+    }
+    pos.addScaledVector(o.v, dt);
+    o.g.scale.setScalar(1 + Math.sin(t * 20 + o.ph) * 0.15);
+    return true;
+  });
+}
+
+// Hood tail: simple springs pushed around by the player's velocity,
+// acceleration, turning and jumping
+function updateCloth(dt) {
+  const p = player;
+  if (dt <= 0) return;
+  const vx = (p.x - p.px) / dt, vz = (p.z - p.pz) / dt;
+  p.px = p.x; p.pz = p.z;
+  const ff = fwd(p.faceYaw), rr = right(p.faceYaw);
+  const vf = clamp(vx * ff.x + vz * ff.z, -12, 12);
+  const vs = clamp(vx * rr.x + vz * rr.z, -12, 12);
+  const af = clamp((vf - p.pvf) / dt, -80, 80);
+  p.pvf = vf;
+  const yawRate = clamp(angDiff(p.prevYaw, p.faceYaw) / dt, -12, 12);
+  p.prevYaw = p.faceYaw;
+  const sway = Math.sin(t * 2.1) * 0.03;
+
+
+  const plumeBase = 0.95 - Math.max(-2, vf) * 0.06 + clamp(p.vy, -12, 12) * 0.035;
+  plumeSegs.forEach((s, i) => {
+    const target = i === 0 ? plumeBase : 0.15;
+    const k = 140 - i * 35;
+    s.w += ((target - s.a) * k - s.w * 8) * dt - af * 0.012 * dt + Math.sin(p.walkPhase * 2) * p.moveAmt * 5 * dt;
+    s.a = clamp(s.a + s.w * dt, -0.9, 1.5);
+    const tz = -yawRate * 0.06;
+    s.wz += ((tz - s.z) * k - s.wz * 8) * dt;
+    s.z = clamp(s.z + s.wz * dt, -0.6, 0.6);
+  });
+}
+
+function segDist(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
+  const k = len2 ? clamp(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1) : 0;
+  return Math.hypot(px - (ax + k * dx), pz - (az + k * dz));
+}
+
+// ================= Render =================
+function render() {
+  const p = player;
+  const len = p.dispLen;
+
+  // --- Player pose ---
+  playerG.position.set(p.x, p.y, p.z);
+  playerG.rotation.y = p.faceYaw + p.spinYaw;
+  rig.position.y = p.grounded ? Math.abs(Math.sin(p.walkPhase)) * 0.08 * p.moveAmt : 0;
+  rig.position.x = 0;
+  const swingK = p.swinging ? Math.sin(Math.min(1, p.swingT / SWING_TIME) * Math.PI) : 0;
+  let lean = -0.14 * p.moveAmt + p.hurtAnim * 0.45 - swingK * 0.22 * p.stab;
+  let sq = swingK * 0.06 * (1 - p.stab);
+  let twist = p.swinging ? p.bladeYaw * 0.15 * (1 - p.stab) : 0;
+  const h = p.heavy;
+  const charge = h && h.phase === 'charge' ? h.charge : 0;
+  if (h) {
+    if (h.phase === 'charge') {
+      // crouch, lean in and wind the torso up; tremble once fully charged
+      lean -= 0.18 * charge; sq += 0.08 * charge; twist = 0.5 * charge;
+      if (h.full) rig.position.x = (Math.random() - 0.5) * 0.03;
+    } else if (h.phase === 'spin') { lean -= 0.1; sq -= 0.03; }
+    else if (h.phase === 'plunge') { const w = Math.min(1, h.t / 0.12); lean += 0.2 * w; sq -= 0.05 * w; }
+    else if (h.phase === 'slammed') { const r = 1 - Math.min(1, h.recT / 0.3); lean -= 0.4 * r; sq += 0.16 * r; }
+    else { const r = 1 - Math.min(1, h.recT / SPIN_RECOVER); lean -= 0.1 * r; }
+  }
+  sq += p.landT * 0.14;
+  rig.position.z = 0;
+  if (p.flipT > 0) {
+    // forward somersault around the body's middle, tucked tight
+    const th = -Math.PI * 2 * easeOut(Math.min(1, p.flipT / 0.5)), c = 0.95;
+    lean += th;
+    rig.position.y += c * (1 - Math.cos(th));
+    rig.position.z = -c * Math.sin(th);
+    sq -= 0.08 * Math.sin(Math.min(1, p.flipT / 0.5) * Math.PI);
+  }
+  rig.rotation.x = lean;
+  rig.scale.set(1 + sq, 1 - sq, 1 + sq);
+  const air = p.grounded ? 0 : 1;
+  legL.rotation.x = air ? -0.7 : Math.sin(p.walkPhase) * 0.75 * p.moveAmt;
+  legR.rotation.x = air ? 0.35 : -Math.sin(p.walkPhase) * 0.75 * p.moveAmt;
+  armL.rotation.x = -Math.sin(p.walkPhase) * 0.6 * p.moveAmt + 0.1 - p.hurtAnim * 0.8 - air * 0.9;
+  armL.rotation.z = -0.1 - p.hurtAnim * 0.4 - (h && h.phase === 'spin' ? 1.2 : 0);
+  // Shield: on the back, or raised in front on the left arm
+  const blockB = placeShield();
+  armL.rotation.x = lerp(armL.rotation.x, -1.4, blockB);
+  armL.rotation.z = lerp(armL.rotation.z, 0.35, blockB);
+  torso.scale.y = 1 + Math.sin(t * 2.2) * 0.012;
+  torso.rotation.y = twist;
+  head.rotation.x = p.hurtAnim * 0.3;
+  updateQuiver(combo || 0);
+  plumeSegs.forEach(s => { s.g.rotation.x = s.a; s.g.rotation.y = s.z; });
+
+  // Hurt flash on armor while invulnerable
+  const hurtGlow = p.inv > 0 && Math.sin(t * 40) > 0 ? 0x550000 : 0x000000;
+  for (const m of playerMats) m.emissive.setHex(hurtGlow);
+
+  // --- Sword ---
+  swordPivot.rotation.y = p.bladeYaw;
+  swordPivot.rotation.x = p.bladePitch;
+  hand.rotation.x = p.wristPitch;
+  swordPivot.position.z = -p.thrust;
+  trail.position.z = -p.thrust;
+  bladeG.scale.z = len;
+  tipG.position.z = -(GUARD + len);
+  const whole = p.hp >= MAX_HP - 0.01;
+  pointedTip.visible = whole;
+  brokenTip.visible = !whole;
+  const flash = p.bladeFlash / 0.12;
+  bladeMat.color.setRGB(1, 0.16 + flash * 0.7, 0.16 + flash * 0.7);
+  const lowFlicker = p.hp < 30 ? Math.sin(t * 18) * 0.2 : 0;
+  glowMat.opacity = clamp(0.7 + flash * 0.3 + charge * 0.3 + lowFlicker, 0, 1);
+  const flare = 1 + flash * 0.5 + charge * 0.8;
+  glowG.scale.set(flare, flare, 1);
+  swordLight.position.z = -(GUARD + len * 0.6);
+  swordLight.intensity = 0.35 + 0.7 * (p.hp / MAX_HP) + flash * 1.5 + charge * 1.2;
+  gem.scale.setScalar(0.6 + 0.6 * (p.hp / MAX_HP) + flash * 0.5);
+  gem.rotation.y = t * 2;
+
+  // Ranged mode: sword goes onto the back, a crackling bolt sits in the hand
+  if (!heldBoltVis) {
+    heldBoltVis = makeBoltVisual(1.7);
+    heldBolt.add(heldBoltVis.g);
+  }
+  const ranged = p.aimBlend > 0.5;
+  updateWeaponModel(len, ranged);
+  updateFlagVisual();
+  bsBlade.scale.y = len;
+  bsTip.position.y = 0.03 + len;
+  bsPointed.visible = pointedTip.visible;
+  bsBroken.visible = brokenTip.visible;
+  heldBolt.visible = ranged && combo > 0;
+  if (heldBolt.visible) crackle(heldBoltVis);
+  if (ranged) swordLight.intensity *= 0.3;
+
+  // Swing trail that fades after the swing
+  trail.geometry.dispose();
+  if (p.trailA > 0) {
+    const lo = Math.min(p.trailFrom, p.trailTo), span = Math.abs(p.trailTo - p.trailFrom);
+    trail.geometry = new THREE.CircleGeometry(ARM + GUARD + len + weapon.tip, 28, lo + Math.PI / 2, Math.max(0.001, span));
+    trail.material.opacity = 0.28 * p.trailA;
+    trail.visible = true;
+  } else {
+    trail.geometry = new THREE.BufferGeometry();
+    trail.visible = false;
+  }
+
+  // Spin trail: a ring sweep around the knight at shoulder height
+  spinTrail.geometry.dispose();
+  if (p.sTrailA > 0) {
+    const lo = Math.min(p.sFrom, p.sTo), span = Math.min(Math.PI * 2, Math.abs(p.sTo - p.sFrom));
+    spinTrail.geometry = new THREE.RingGeometry(0.5, ARM + GUARD + len + weapon.tip + 0.45, 64, 1, lo + Math.PI / 2, Math.max(0.001, span));
+    spinTrail.position.set(p.x, p.y + 1.4, p.z);
+    spinTrail.material.opacity = 0.3 * p.sTrailA;
+    spinTrail.visible = true;
+  } else {
+    spinTrail.geometry = new THREE.BufferGeometry();
+    spinTrail.visible = false;
+  }
+
+  // --- Enemy poses ---
+  for (const e of enemies) {
+    const k = e.stateT;
+    let y = 0, lean = 0, sx = 1, sy = 1, sz = 1, armX = 0, legAmp = 0, spin = 0, glow = 1;
+    if (e.state === 'spawn') { y = -1.6 * (1 - easeOut(Math.min(1, k / 0.6))); }
+    else if (e.state === 'chase') { legAmp = 0.7; armX = Math.sin(e.phase) * 0.5; lean = 0.12; }
+    else if (e.state === 'windup') {
+      const w = Math.min(1, k / e.T.windup);
+      lean = -0.5 * w; sx = sz = 1 + 0.15 * w; sy = 1 - 0.18 * w; armX = -2.4 * w; glow = 1 + w * 1.5;
+      e.g.position.x = e.x + (Math.random() - 0.5) * 0.05 * w; // trembling
+    }
+    else if (e.state === 'lunge') {
+      if (e.T.attack === 'pounce') { lean = 0.55; sy = 0.85; sz = 1.3; legAmp = 1; }
+      else { lean = 0.35; sz = 1.05; }
+      armX = 0.5; glow = 2;
+    }
+    else if (e.state === 'recover') { const w = 1 - Math.min(1, k / e.T.recover); lean = 0.3 * w; armX = 0.5 * w; }
+    else if (e.state === 'dying') {
+      const w = Math.min(1, k / 0.35);
+      const s = w < 0.3 ? 1 + w * 1.2 : 1.36 * (1 - (w - 0.3) / 0.7);
+      sx = sy = sz = Math.max(0.01, s); y = w * 0.6; spin = w * 8;
+    }
+    if (e.hurtT > 0) {
+      const h = e.hurtT / 0.3;
+      lean -= h * 0.9; sy *= 1 - h * 0.3; sx *= 1 + h * 0.25; sz *= 1 + h * 0.25;
+    }
+    if (e.state !== 'windup') e.g.position.x = e.x;
+    e.g.position.y = y;
+    e.g.position.z = e.z;
+    e.g.rotation.y = e.yaw + spin;
+    e.rig.rotation.x = lean;
+    e.rig.rotation.z = e.state === 'chase' ? Math.sin(e.phase) * 0.12 : 0;
+    e.rig.position.y = e.state === 'chase' ? Math.abs(Math.sin(e.phase)) * 0.1 : 0;
+    if (e.T === DUSKTOAD && e.state === 'chase') e.rig.position.y = Math.abs(Math.sin(e.phase * 0.45)) * 0.45;   // hopping
+    e.rig.scale.set(sx, sy, sz);
+    e.legs.forEach((l, i) => { l.rotation.x = Math.sin(e.phase + (i % 2 ? Math.PI : 0) + (Math.floor(i / 2) % 2 ? Math.PI : 0)) * legAmp; });
+    if (e.arms) { e.arms[0].rotation.x = armX; e.arms[1].rotation.x = e.state === 'chase' ? -armX : armX; e.arms[0].rotation.z = e.arms[1].rotation.z = 0; }
+
+    // ---- Attack animations unique to each enemy ----
+    if (e.T === HUSK) {
+      // raise one claw high and wide, then rake it down and across; the other hand stays low
+      const a = e.arms, h = e.hand, o = 1 - h, side = h ? 1 : -1;
+      if (e.state === 'windup') {
+        const w = Math.min(1, k / e.T.windup);
+        a[h].rotation.x = -2.3 * w; a[h].rotation.z = side * 0.6 * w; a[o].rotation.x = 0.3 * w;
+      } else if (e.state === 'lunge') {
+        const w = easeOut(Math.min(1, k / 0.12));
+        a[h].rotation.x = lerp(-2.3, 0.8, w); a[h].rotation.z = lerp(side * 0.6, -side * 0.7, w); a[o].rotation.x = 0.3;
+      } else if (e.state === 'recover') {
+        const w = 1 - Math.min(1, k / e.T.recover);
+        a[h].rotation.x = 0.8 * w; a[h].rotation.z = -side * 0.7 * w;
+      }
+    } else if (e.T === SKITTER) {
+      // pincers spread wide while it rears up, then snap shut as it pounces
+      let open = 0.12;
+      if (e.state === 'windup') open = 0.12 + 0.65 * Math.min(1, k / e.T.windup);
+      else if (e.state === 'lunge') open = k < 0.07 ? 0.77 : -0.18;
+      e.pincers.forEach((pc, i) => { pc.rotation.y = (i ? 1 : -1) * open; });
+    } else if (e.T === DUSKTOAD) {
+      // gape the jaw, then the tongue whips out to its target and reels back in
+      let jaw = 0, ext = 0;
+      if (e.state === 'windup') { const w = Math.min(1, k / e.T.windup); jaw = 0.55 * w; armX = 0; e.arms[0].rotation.x = e.arms[1].rotation.x = 0.25 * w; }
+      else if (e.state === 'lunge') {
+        const T = e.T;
+        jaw = 0.65;
+        ext = k < T.lashOut ? easeOut(k / T.lashOut) : k < T.lashHold ? 1 : Math.max(0, 1 - (k - T.lashHold) / (T.lungeTime - T.lashHold));
+      }
+      e.jaw.rotation.x = jaw;
+      e.tongue.visible = ext > 0.01;
+      if (e.tongue.visible) {
+        const L = Math.max(0.05, ext * e.lashLen);
+        e.tongueBody.scale.set(1, 1, L);
+        e.tongueTip.position.z = L;
+        e.tongue.rotation.x = -Math.atan2(0.35, Math.max(0.6, e.lashLen));   // aim up at the chest
+        e.tongue.rotation.y = Math.sin(t * 40) * 0.04 * ext;                   // whip wobble
+      }
+    }
+    // Glow grows with distance so eyes stay readable deep in the fog
+    const dist = Math.hypot(e.x - p.x, e.z - p.z);
+    applyLod(e, dist < LOD_NEAR ? 0 : dist < LOD_FAR ? 1 : 2);
+    const far = Math.max(0, dist - 6);
+    e.halo.scale.setScalar(HALO_SIZE * glow * (1 + far * 0.12));
+    // Eyes: blink now and then, narrow when hurt, widen when winding up an attack
+    if (e.blinkNext === undefined) { e.blinkNext = 1 + Math.random() * 3; e.blinkT = 0; }
+    e.blinkNext -= frameDt; e.blinkT -= frameDt;
+    if (e.blinkNext <= 0) { e.blinkT = 0.14; e.blinkNext = 2 + Math.random() * 4; }
+    let open = 1;
+    if (e.state === 'windup') open = 1.5;
+    else if (e.hurtT > 0 || e.state === 'dying') open = 0.35;
+    if (e.blinkT > 0) open = 0.08;
+    for (const lid of e.eyes) lid.scale.y = lerp(lid.scale.y, open, Math.min(1, frameDt * 30));
+    e.mat.emissive.setHex(e.flash > 0 ? 0xffffff : e.baseEm);
+  }
+
+  // --- Camera: orbits behind the player, controlled by the mouse ---
+  const f = fwd(camYaw), r = right(camYaw);
+  // Ranged mode pulls the camera in over the shoulder
+  const dist = lerp(CAM_DIST, 3.4, p.aimBlend);
+  const back = dist * Math.cos(camPitch), up = 1.6 + dist * Math.sin(camPitch) + p.y * 0.6;
+  const sh = lerp(0.7, 1.05, p.aimBlend), s = shake;
+  camera.position.set(
+    p.x - f.x * back + r.x * sh + (Math.random() - 0.5) * s,
+    up + (Math.random() - 0.5) * s,
+    p.z - f.z * back + r.z * sh + (Math.random() - 0.5) * s
+  );
+  camera.lookAt(p.x + f.x * 3 + r.x * sh, 1.3 + p.y * 0.7, p.z + f.z * 3 + r.z * sh);
+  const fov = 65 - 8 * p.aimBlend + fovKick;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  updateAimTarget();
+  updateAimLine();
+
+  sun.position.set(p.x + SUN_DIR.x * 40, SUN_DIR.y * 40, p.z + SUN_DIR.z * 40);
+  sun.target.position.set(p.x, 0, p.z);
+  skyGroup.position.copy(camera.position);
+  updateWorld(p.x, p.z);
+  updateFireflies(p.x, p.z);
+  grassUniforms.uTime.value = t;
+
+  // --- HUD ---
+  hud.wave.textContent = '';   // no counters during play; they appear on the death screen
+  hud.banner.style.opacity = banner ? Math.min(1, banner.t * 2) : 0;
+  hud.hurt.style.opacity = hurtT;
+
+  renderer.render(scene, camera);
+}
+
+// ================= Start =================
+init();
+applyWeaponLook();
+buildShield(pick.shield);
+showOverlay(
+  '<h1>BLADE TIDE</h1>' +
+  '<p>Your weapon is your life. Every hit you take breaks a piece off it.</p>' +
+  '<p>Find the flag hidden in the fog each round: the map on your shield shows the way. Slay red blood enemies to mend your weapon.</p>' +
+  controlsHTML() +
+  '<p class="go">Click to start</p>'
+);
+
+// Controls drawn as key caps and mouse buttons, one control per row
+function mouseSvg(kind) {
+  const c = '#d8c9b0', red = '#d81e1e';
+  const left = kind === 'left' ? `<path d="M22 2.5 A9.5 9.5 0 0 0 12.5 12 L12.5 13 L22 13 Z" fill="${red}"/>` : '';
+  const right = kind === 'right' ? `<path d="M22 2.5 A9.5 9.5 0 0 1 31.5 12 L31.5 13 L22 13 Z" fill="${red}"/>` : '';
+  const arrows = kind === 'look' ? `<path d="M9 18 H2 M5 15 L2 18 L5 21 M35 18 H42 M39 15 L42 18 L39 21" stroke="${red}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+  return `<svg class="mouse" viewBox="0 0 44 34" width="44" height="34" aria-hidden="true">${left}${right}` +
+    `<rect x="12.5" y="2" width="19" height="30" rx="9.5" fill="none" stroke="${c}" stroke-width="2"/>` +
+    `<line x1="22" y1="2.5" x2="22" y2="13" stroke="${c}" stroke-width="1.6"/><line x1="12.5" y1="13" x2="31.5" y2="13" stroke="${c}" stroke-width="1.6"/>${arrows}</svg>`;
+}
+function controlsHTML() {
+  const row = (keys, label) => `<div class="crow"><div class="ckeys">${keys}</div><div class="clbl">${label}</div></div>`;
+  return '<div class="controls">' +
+    row('<span class="wasd"><kbd class="w">W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>', 'Move') +
+    row(mouseSvg('look'), 'Turn the camera') +
+    row(mouseSvg('left'), 'Tap to swing &middot; hold to charge a 360&deg; spin, release to unleash<br><span class="sub">Hold in mid-air: ground slam</span>') +
+    row(mouseSvg('right'), 'Hold to aim, release to hurl a lightning bolt<br><span class="sub">Each bolt spends one combo bolt from your quiver</span>') +
+    row('<kbd class="wide">Shift</kbd>', 'Hold to raise your shield<br><span class="sub">Blocks attacks from the front. The map on its face shows nearby enemies and the way to the flag</span>') +
+    row('<kbd class="wide">Space</kbd>', 'Jump') +
+    row('<kbd>Esc</kbd>', 'Pause') +
+    '</div>';
+}
+
+let last = performance.now();
+function frame(now) {
+  let dt = Math.min(0.033, (now - last) / 1000);
+  last = now;
+  if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }   // brief freeze on impacts
+  frameDt = dt;
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
