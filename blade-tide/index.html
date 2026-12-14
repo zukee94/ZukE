@@ -77,6 +77,7 @@ const HOLD_TIME = 0.2;          // LMB held this long turns a swing into a charg
 const BOLT_SPEED = 38;          // RMB ranged mode: thrown stripe bolts
 const BOLT_COOLDOWN = 0.22;
 const SWING_TIME = 0.2;
+const WHIP_TIME = 0.46;         // a whip lash: wind back, snap forward, crack
 const SWING_ARC = Math.PI;
 const SWING_COOLDOWN = 0.1;
 const ORBS_PER_KILL = 6;        // only red "blood" enemies drop orbs; together they heal one enemy hit's worth
@@ -117,7 +118,7 @@ const scene = new THREE.Scene();
 // Thick fog closing in around the player: the world fades out a few metres away
 const HORIZON = new THREE.Color(0x40262a);
 scene.background = HORIZON.clone();
-scene.fog = new THREE.Fog(HORIZON, 7, 21);   // fully clear around you, then thickening fast
+scene.fog = new THREE.Fog(HORIZON, 9, 32);   // clear around you, thickening with distance
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 220);
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -503,14 +504,14 @@ fireflies.frustumCulled = false;
 scene.add(fireflies);
 // The mist forms a thick wall in a ring around the player: the clearing you stand in stays
 // fully visible, and banks of fog slowly circle it 8-15 m out, in low and high layers
-const mistMat = new THREE.SpriteMaterial({ map: DOT_TEX, color: 0x5a3a3c, transparent: true, opacity: 0.42, depthWrite: false });
+const mistMat = new THREE.SpriteMaterial({ map: DOT_TEX, color: 0x5a3a3c, transparent: true, opacity: 0.2, depthWrite: false });
 const mist = [];
 for (let i = 0; i < MIST; i++) {
   const s = new THREE.Sprite(mistMat);
   const high = i % 3 === 0;
   s.scale.set(9 + Math.random() * 7, high ? 4 + Math.random() * 2 : 2.5 + Math.random() * 1.5, 1);
   scene.add(s);
-  mist.push({ s, ang: (i / MIST) * Math.PI * 2 + Math.random() * 0.2, rad: 8.5 + Math.random() * 6.5, y: high ? 2.2 + Math.random() : 0.5 + Math.random() * 0.6, ph: Math.random() * 6, spin: (Math.random() < 0.5 ? -1 : 1) * (0.015 + Math.random() * 0.02) });
+  mist.push({ s, ang: (i / MIST) * Math.PI * 2 + Math.random() * 0.2, rad: 16 + Math.random() * 8, y: high ? 2.2 + Math.random() : 0.5 + Math.random() * 0.6, ph: Math.random() * 6, spin: (Math.random() < 0.5 ? -1 : 1) * (0.015 + Math.random() * 0.02) });
 }
 function updateFireflies(px, pz) {
   ffBase.forEach((f, i) => {
@@ -755,7 +756,7 @@ tipG.add(pointedTip, brokenTip);
 // Sword slung across the back in ranged mode: hilt over the right shoulder, blade down to the
 // left. Built along +y, then tilted into place.
 const backSword = new THREE.Group();
-backSword.position.set(0.2, 0.55, 0.62);   // sits over the shield and quiver
+backSword.position.set(0.2, 0.55, 0.68);   // sits over the shield and quiver
 backSword.rotation.z = Math.PI - 0.7;
 backSword.visible = false;
 torso.add(backSword);
@@ -1457,12 +1458,22 @@ function updateWeaponModel(len, ranged) {
     maceGlow.material.opacity = 0.25 + 0.4 * (p.hp / MAX_HP) + p.bladeFlash * 3;
   } else if (kind === 'whip') {
     const n = Math.round(p.hp / (MAX_HP / weapon.chunks));
-    const idle = clamp(p.wristPitch / 0.75, 0, 1);
-    const swingK = p.swinging ? Math.sin(Math.min(1, p.swingT / SWING_TIME) * Math.PI) : 0;
+    // idle: the whip hangs coiled in the hand (each link bends, the chain loops round twice),
+    // so all of it stays in view above the ground
+    const coil = clamp(p.wristPitch / 0.75, 0, 1);
+    const lashK = p.swinging ? Math.min(1, p.swingT / WHIP_TIME) : -1;
     whipSegs.forEach((s, i) => {
       s.visible = i < n;
-      s.rotation.x = -0.3 * idle + Math.sin(t * 3 + i * 0.7) * 0.05 * idle;
-      s.rotation.y = -p.swingDir * 0.12 * swingK + Math.sin(t * 5 + i) * 0.03;
+      let bend = coil * 1.2 + Math.sin(t * 2 + i * 0.7) * 0.03 * coil;
+      if (lashK >= 0) {
+        // a wave runs down the links: they trail low while the arm winds back,
+        // whip up as it snaps forward, then straighten out at the crack
+        const ki = clamp(lashK - i * 0.03, 0, 1);
+        const wind = ki < 0.32 ? easeOut(ki / 0.32) : Math.max(0, 1 - (ki - 0.32) / 0.14);
+        bend += -0.16 * wind + 0.24 * Math.sin(clamp((ki - 0.32) / 0.34, 0, 1) * Math.PI) * (1 - ki * 0.5);
+      }
+      s.rotation.x = bend;
+      s.rotation.y = Math.sin(t * 4 + i) * 0.025;
     });
   }
 }
@@ -1479,7 +1490,7 @@ const SHIELDS = {
 let shieldDef = SHIELDS.round;
 const shieldG = new THREE.Group();
 torso.add(shieldG);
-const SHIELD_BACK = new THREE.Vector3(0.08, 0.05, 0.5);     // flat on the back, map facing the camera
+const SHIELD_BACK = new THREE.Vector3(0.08, 0.36, 0.58);    // high on the back, map facing the camera
 const SHIELD_FRONT = new THREE.Vector3(-0.14, 0.42, -0.62); // raised in front, on the left arm
 const mShieldWood = new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.9, flatShading: true });
 const mGlass = new THREE.MeshStandardMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.3, roughness: 0.1, metalness: 0.2, emissive: 0x1a4050, side: THREE.DoubleSide, depthWrite: false });
@@ -1722,7 +1733,8 @@ function updateRound(dt) {
       if (safe.tick <= 0) { p.hp = Math.min(MAX_HP, p.hp + 10); safe.tick = 0.3; p.bladeFlash = 0.12; }
     } else { p.hp = Math.min(MAX_HP, p.hp + 35 * dt); p.bladeFlash = Math.max(p.bladeFlash, 0.05); }
   }
-  if (safe.t >= SAFE_HOLD + SAFE_FADE) { flag.active = false; flagG.visible = false; safe = null; openSelection(); }
+  // the zone fades and the next round begins straight away, with the same gear
+  if (safe.t >= SAFE_HOLD + SAFE_FADE) { flag.active = false; flagG.visible = false; safe = null; beginRound(); }
 }
 function updateFlagVisual() {
   if (!flagG.visible) return;
@@ -1779,12 +1791,11 @@ function openSelection() {
   showSelection();
 }
 function showSelection() {
-  const next = round + 1;
-  const html = `<div class="pick"><h2>Round ${next}</h2>` +
-    `<p class="hint">${round ? 'The tide recedes. Arm yourself for the next march.' : 'Reach the flag each round. Choose your weapon and shield.'}</p>` +
+  const html = `<div class="pick"><h2>Choose your gear</h2>` +
+    `<p class="hint">Reach the flag hidden in the fog, round after round. What you pick now stays with you until you fall.</p>` +
     `<div class="plabel">Weapon</div><div class="prow">` + Object.values(WEAPONS).map(w => card('weapon', w.key, w.name, weaponIcon(w.key), w.lines, w === pick.weapon)).join('') + `</div>` +
     `<div class="plabel">Shield</div><div class="prow">` + Object.values(SHIELDS).map(s => card('shield', s.key, s.name, shieldIcon(s.key), s.lines, s === pick.shield)).join('') + `</div>` +
-    `<button class="begin" type="button">Begin round ${next}</button>` +
+    `<button class="begin" type="button">Begin</button>` +
     `<div class="secret" hidden><b>Hidden settings</b><label>Glass shield rebuild time <input type="number" min="0.5" max="60" step="0.5" value="${settings.glassRebuild}"> seconds</label><button class="save" type="button">Save</button></div></div>`;
   showOverlay(html);
   hud.overlay.classList.add('interactive');
@@ -2156,6 +2167,8 @@ function swing() {
   swingId++;
   p.bladeYaw = p.prevBladeYaw = p.swingDir * swingArc() / 2;
   p.trailFrom = p.bladeYaw;
+  p.cracked = false;
+  if (weapon.kind === 'whip') p.bladeYaw = p.prevBladeYaw = 0.04;   // a lash starts from in front, not from the side
 }
 
 // Low health turns the wide sweep into a forward stab (0 = sweep, 1 = full stab)
@@ -2439,7 +2452,31 @@ function update(dt) {
   // Swing and hit detection (on the ground plane, from the right shoulder)
   const fr = right(p.faceYaw);
   let sx = p.x + fr.x * 0.45, sz = p.z + fr.z * 0.45;
-  if (p.swinging) {
+  if (p.swinging && weapon.kind === 'whip') {
+    // Whip lash: the arm winds back over the shoulder, then snaps forward. The links follow
+    // with a delay (see updateWeaponModel), and the tip cracks out straight in front of you.
+    // It hits along a narrow line, not a sweep.
+    p.swingT += dt;
+    const k = Math.min(1, p.swingT / WHIP_TIME);
+    const wind = k < 0.32 ? easeOut(k / 0.32) : Math.max(0, 1 - (k - 0.32) / 0.14);
+    p.bladePitch = lerp(-0.12, 1.35, wind);
+    p.bladeYaw = lerp(0.04, 0.3, wind);
+    if (!p.cracked && k >= 0.5) {
+      p.cracked = true;
+      burst(tipWorld.x, tipWorld.y, tipWorld.z, 0xfff0c0, 10, 4);    // the crack
+      burst(tipWorld.x, tipWorld.y, tipWorld.z, 0xff3030, 6, 3);
+      shake = Math.max(shake, 0.12);
+      fovKick = 2;
+    }
+    if (k >= 0.42 && k <= 0.72) {
+      const reach = weaponReach(), Y = p.faceYaw + p.bladeYaw;
+      for (const e of enemies) {
+        if (e.hitBy === swingId || e.state === 'dying') continue;
+        if (segDist(e.x, e.z, sx, sz, sx - Math.sin(Y) * reach, sz - Math.cos(Y) * reach) < e.r + 0.25) hitEnemy(e);
+      }
+    }
+    if (k >= 1) { p.swinging = false; p.cd = 0.12; p.combatT = 0.5; }
+  } else if (p.swinging) {
     p.prevBladeYaw = p.bladeYaw;
     p.swingT += dt;
     const k = Math.min(1, p.swingT / SWING_TIME);
