@@ -18,6 +18,7 @@ One row per round. A run's overall stats are repeated on each of its rows.
 | kills, maxCombo | Enemies killed, and the longest kill streak without being hit |
 | avgSecBetweenAttacks, attacks | Average seconds between attacks (counted from the first attack), and the attack count |
 | groundSlams | Ground slams used |
+| difficulty | Easy, Normal, Hard or Nightmare (runs logged before difficulty existed count as Normal) |
 | comboPower | Lightning Bolts or Combo Bomb |
 | comboUsedOnAttacks | Lightning/bomb use: how many bolts (Lightning Bolts) or bombs (Combo Bomb) were thrown |
 | comboUsedOnShield | Combo points spent fixing the shield (hold F) |

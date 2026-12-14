@@ -40,10 +40,14 @@
   #overlay .hint { margin: 0 auto 6px; font-style: italic; color: #b8a890; }
   #overlay .plabel { margin: 14px 0 8px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.18em; font-size: 14px; color: #9a8d78; text-transform: uppercase; }
   #overlay .prow { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  #overlay .card { width: 230px; padding: 12px 14px; box-sizing: border-box; text-align: left; cursor: pointer; border: 1px solid #4a3a30; border-radius: 8px; background: rgba(20, 12, 14, 0.88); transition: border-color 0.15s, box-shadow 0.15s; }
+  #overlay .card { width: 230px; padding: 9px 14px; box-sizing: border-box; text-align: left; cursor: pointer; border: 1px solid #4a3a30; border-radius: 8px; background: rgba(20, 12, 14, 0.88); transition: border-color 0.15s, box-shadow 0.15s; }
   #overlay .card:hover { border-color: #9a7a48; }
   #overlay .card.sel { border-color: #d81e1e; box-shadow: 0 0 18px rgba(216, 30, 30, 0.45); background: rgba(44, 10, 14, 0.92); }
-  #overlay .card .icon { height: 72px; display: flex; align-items: center; justify-content: center; }
+  #overlay .prow.diff .card { width: 175px; padding: 8px 12px; }
+  #overlay .prow.diff .card .icon { height: 36px; }
+  #overlay .prow.diff .card h3 { margin: 2px 0 4px; font-size: 15px; }
+  #overlay .prow.diff .card ul { font-size: 13px; }
+  #overlay .card .icon { height: 54px; display: flex; align-items: center; justify-content: center; }
   #overlay .card h3 { margin: 6px 0 6px; font-family: 'Cinzel', Georgia, serif; font-size: 17px; color: #f0e2c8; }
   #overlay .card ul { margin: 0; padding-left: 18px; font-size: 15px; line-height: 1.3; color: #b8a890; }
   #overlay .begin { margin-top: 20px; padding: 10px 30px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 18px; letter-spacing: 0.12em; color: #f0e2c8; background: linear-gradient(#5a1018, #2a0608); border: 1px solid #d81e1e; border-radius: 6px; }
@@ -1720,7 +1724,7 @@ function placeFlag() {
 }
 function beginRound() {
   round++;
-  rs = { n: round, weapon: weapon.name, shield: shieldDef.name, combo: COMBOS[comboMode].name, time: null, shieldUses: 0, shieldHits: 0, obscure: 0 };
+  rs = { n: round, weapon: weapon.name, shield: shieldDef.name, combo: COMBOS[comboMode].name, difficulty: diff.name, time: null, shieldUses: 0, shieldHits: 0, obscure: 0 };
   stats.rounds.push(rs);
   roundStart = elapsed;
   const np = Math.min(round - 1, PHASES.length - 1);   // new enemy kinds arrive round by round
@@ -1778,7 +1782,17 @@ const COMBOS = {
   bomb: { key: 'bomb', name: 'Combo Bomb', lines: ['Two kills in a row make a bomb over your head; each kill adds one', 'Right mouse: throw it ahead; it lands, then blows', 'The bigger the number, the wider the blast'] },
 };
 let comboMode = 'bolts';
-const pick = { weapon: WEAPONS.long, shield: SHIELDS.round, combo: COMBOS.bolts };
+// ---- Difficulty: how fast enemies move, how many come, and how eagerly they attack ----
+// speed: movement; count: how many can be out at once; spawn: time between arrivals;
+// windup / recover: time to start a strike and to recover from one; aggro: the final charge
+const DIFFS = {
+  easy: { key: 'easy', name: 'Easy', level: 1, speed: 0.75, count: 0.6, spawn: 1.5, windup: 1.5, recover: 1.6, aggro: 0.85, lines: ['Slower enemies', 'Fewer of them', 'Long warning before each strike'] },
+  normal: { key: 'normal', name: 'Normal', level: 2, speed: 1, count: 1, spawn: 1, windup: 1, recover: 1, aggro: 1, lines: ['The tide as intended'] },
+  hard: { key: 'hard', name: 'Hard', level: 3, speed: 1.2, count: 1.4, spawn: 0.75, windup: 0.75, recover: 0.65, aggro: 1.25, lines: ['Faster enemies', 'More of them', 'Quick, relentless strikes'] },
+  nightmare: { key: 'nightmare', name: 'Nightmare', level: 4, speed: 1.4, count: 1.8, spawn: 0.55, windup: 0.6, recover: 0.4, aggro: 1.5, lines: ['Fastest enemies', 'Swarms of them', 'Almost no warning'] },
+};
+let diff = DIFFS.normal;
+const pick = { weapon: WEAPONS.long, shield: SHIELDS.round, combo: COMBOS.bolts, diff: DIFFS.normal };
 let secretClicks = [];
 function weaponIcon(key) {
   const red = '#ff3030', dark = '#4a3a30', gold = '#9a7a48';
@@ -1809,6 +1823,11 @@ function comboIcon(key) {
   return `<svg viewBox="0 0 160 50" width="150" height="48"><circle cx="80" cy="27" r="17" fill="none" stroke="#ff7a30" stroke-width="2" opacity="0.5"/><circle cx="80" cy="27" r="23" fill="none" stroke="#ff7a30" stroke-width="2" opacity="0.3"/>` +
     `<text x="80" y="36" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-weight="700" font-size="26" fill="#ffd23a" stroke="#5a1a00" stroke-width="1.5">12</text></svg>`;
 }
+function diffIcon(d) {
+  let s = '';
+  for (let i = 0; i < 4; i++) s += `<polygon points="${50 + i * 18},12 ${62 + i * 18},25 ${50 + i * 18},38 ${44 + i * 18},38 ${56 + i * 18},25 ${44 + i * 18},12" fill="${i < d.level ? '#ff3030' : '#3a2a24'}"/>`;
+  return `<svg viewBox="0 0 160 50" width="130" height="36">${s}</svg>`;
+}
 function card(kind, key, name, icon, lines, sel) {
   return `<div class="card${sel ? ' sel' : ''}" data-kind="${kind}" data-key="${key}"><div class="icon">${icon}</div><h3>${name}</h3><ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul></div>`;
 }
@@ -1825,6 +1844,7 @@ function showSelection() {
     `<div class="plabel">Weapon</div><div class="prow">` + Object.values(WEAPONS).map(w => card('weapon', w.key, w.name, weaponIcon(w.key), w.lines, w === pick.weapon)).join('') + `</div>` +
     `<div class="plabel">Shield</div><div class="prow">` + Object.values(SHIELDS).map(s => card('shield', s.key, s.name, shieldIcon(s.key), s.lines, s === pick.shield)).join('') + `</div>` +
     `<div class="plabel">Combo power</div><div class="prow">` + Object.values(COMBOS).map(c => card('combo', c.key, c.name, comboIcon(c.key), c.lines, c === pick.combo)).join('') + `</div>` +
+    `<div class="plabel">Difficulty</div><div class="prow diff">` + Object.values(DIFFS).map(d => card('diff', d.key, d.name, diffIcon(d), d.lines, d === pick.diff)).join('') + `</div>` +
     `<button class="begin" type="button">Begin</button>` +
     `<div class="secret" hidden><b>Hidden settings</b><label>Glass shield rebuild time <input type="number" min="0.5" max="60" step="0.5" value="${settings.glassRebuild}"> seconds</label><button class="save" type="button">Save</button></div></div>`;
   showOverlay(html);
@@ -1832,7 +1852,7 @@ function showSelection() {
   const ov = hud.overlay;
   ov.querySelectorAll('.card').forEach(el => el.addEventListener('click', () => {
     const k = el.dataset.key;
-    if (el.dataset.kind === 'weapon') pick.weapon = WEAPONS[k]; else if (el.dataset.kind === 'combo') pick.combo = COMBOS[k]; else pick.shield = SHIELDS[k];
+    if (el.dataset.kind === 'weapon') pick.weapon = WEAPONS[k]; else if (el.dataset.kind === 'combo') pick.combo = COMBOS[k]; else if (el.dataset.kind === 'diff') pick.diff = DIFFS[k]; else pick.shield = SHIELDS[k];
     ov.querySelectorAll(`.card[data-kind="${el.dataset.kind}"]`).forEach(c => c.classList.toggle('sel', c === el));
   }));
   // secret: five quick clicks on any weapon picture open the hidden settings
@@ -1850,6 +1870,7 @@ function showSelection() {
   ov.querySelector('.begin').addEventListener('click', () => {
     weapon = pick.weapon;
     comboMode = pick.combo.key;
+    diff = pick.diff;
     equip();
     hideOverlay();
     state = 'play';
@@ -1890,6 +1911,7 @@ function saveRunToLog() {
     avgSecBetweenAttacks: s.attacks > 1 ? r2((s.lastAttack - s.firstAttack) / (s.attacks - 1)) : null,
     attacks: s.attacks,
     groundSlams: s.slams,
+    difficulty: diff.name,
     comboPower: COMBOS[comboMode].name,
     boltsThrown: s.arrows,
     maxBoltsBetweenComboResets: s.maxArrowsStreak,
@@ -1926,7 +1948,7 @@ function showDeathScreen() {
     ['Survived', fmtTime(elapsed)], ['Rounds survived', done.length],
     ['Enemies killed', kills], ['Max combo', bestCombo],
     ['Avg. time between attacks', avg], ['Ground slams', s.slams],
-    ['Combo power', COMBOS[comboMode].name],
+    ['Difficulty', diff.name], ['Combo power', COMBOS[comboMode].name],
     ['Lightning/bomb use', (comboMode === 'bomb' ? s.bombs + (s.bombs === 1 ? ' bomb' : ' bombs') : s.arrows + (s.arrows === 1 ? ' bolt' : ' bolts')) + ' · ' + s.mends + (s.mends === 1 ? ' shield fix' : ' shield fixes')],
     ['Times the shield was raised', s.shieldUses], ['Hits taken on the shield', s.shieldHits],
     ['Worst map loss', pct(s.maxObscure)], ['Times the glass shield shattered', s.glassBreaks],
@@ -1998,8 +2020,9 @@ const PHASES = [
   { types: () => [SKITTER, DUSKTOAD, HUSK, HUSK] }, // round 4 on: everything at once
 ];
 // Over time enemies come faster, in bigger numbers, and move quicker
-const spawnInterval = () => Math.max(0.45, 2.4 - elapsed * 0.012);
-const maxAlive = () => Math.min(30, 3 + Math.floor(elapsed / 12));
+// (difficulty scales all of it: see DIFFS)
+const spawnInterval = () => Math.max(0.45, 2.4 - elapsed * 0.012) * diff.spawn;
+const maxAlive = () => Math.max(2, Math.round(Math.min(30, 3 + Math.floor(elapsed / 12)) * diff.count));
 const fmtTime = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function setBanner(text) { banner = { t: 2 }; hud.bt.textContent = text; }
 const swordLen = () => weaponLen();   // the weapon's length (or link count) follows its health
@@ -2445,11 +2468,11 @@ function spawnEnemy() {
   const { x, z } = spawnPoint();
   parts.elite = elite;
   scene.add(parts.g);
-  const base = 2.9 + Math.min(2.4, elapsed * 0.012);
+  const base = (2.9 + Math.min(2.4, elapsed * 0.012)) * diff.speed;
   enemies.push(Object.assign(parts, {
     T, x, z, vx: 0, vz: 0, r: T.r, yaw: Math.atan2(player.x - x, player.z - z),
     speed: T === SKITTER ? base * 1.7 : T === DUSKTOAD ? base * 1.2 : base + Math.random() * 0.6,
-    hp: 100, hitBy: -1,   // every enemy has 100% health; blood versions are no tougher flash: 0, hurtT: 0, phase: Math.random() * 6,
+    hp: 100, hitBy: -1, flash: 0, hurtT: 0, phase: Math.random() * 6,   // every enemy has 100% health; blood versions are no tougher
     state: 'spawn', stateT: 0, lx: 0, lz: 0, hitDone: false, dead: false,
   }));
   burst(x, 0.1, z, 0x3a3540, 12, 3);
@@ -2846,7 +2869,7 @@ function updateEnemies(dt) {
     if (e.state === 'chase') {
       // break into a charge once close; while you aim, enemies behind you hang back instead
       // (out in the thick fog they close in faster, since they spawn far away)
-      const sp = behind ? e.speed * 0.4 : e.speed * (d < 8 ? 1.35 : d > 34 ? 2.2 : d > 20 ? 1.6 : 1);
+      const sp = behind ? e.speed * 0.4 * diff.aggro : e.speed * (d < 8 ? 1.35 * diff.aggro : d > 34 ? 2.2 : d > 20 ? 1.6 : 1);
       e.x += dx / d * sp * dt; e.z += dz / d * sp * dt;
       e.phase += dt * sp * 3.2;
       if (d < e.r + p.r + T.range) {
@@ -2855,7 +2878,7 @@ function updateEnemies(dt) {
       }
     } else if (e.state === 'windup') {
       if (T === HUSK) { e.x += dx / d * e.speed * 0.4 * dt; e.z += dz / d * e.speed * 0.4 * dt; }  // keeps pressing in
-      if (e.stateT >= T.windup * (behind ? 2.2 : 1)) {    // slower to strike from behind while you aim
+      if (e.stateT >= T.windup * diff.windup * (behind ? 2.2 : 1)) {    // slower to strike from behind while you aim
         setState(e, 'lunge');
         e.lx = dx / d; e.lz = dz / d; e.hitDone = false;
         if (T === DUSKTOAD) e.lashLen = Math.min(T.reach, d);
@@ -2876,7 +2899,7 @@ function updateEnemies(dt) {
       if (e.stateT >= T.lungeTime) setState(e, 'recover');
     } else if (e.state === 'recover') {
       e.x += dx / d * e.speed * 0.5 * dt; e.z += dz / d * e.speed * 0.5 * dt;
-      if (e.stateT >= T.recover) setState(e, 'chase');
+      if (e.stateT >= T.recover * diff.recover) setState(e, 'chase');
     }
   }
 
