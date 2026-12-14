@@ -66,6 +66,59 @@
   #overlay table { margin: 8px auto; border-collapse: collapse; font-size: 15px; color: #d8c9b0; }
   #overlay th { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 13px; letter-spacing: 0.06em; color: #9a8d78; }
   #overlay th, #overlay td { padding: 5px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+  /* Build screens: one choice per screen, options on the left, full detail on the right */
+  #overlay .pick.build { max-width: 1040px; }
+  #overlay .buildbar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 0 auto 14px; }
+  #overlay .buildbar .arrow { color: #6a5a48; font-size: 20px; }
+  #overlay .chip { display: flex; flex-direction: column; align-items: flex-start; min-width: 120px; padding: 5px 12px; cursor: pointer; border: 1px solid #4a3a30; border-radius: 6px; background: rgba(20, 12, 14, 0.8); font: inherit; text-align: left; }
+  #overlay .chip .cn { font-family: 'Cinzel', Georgia, serif; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #8a7d68; }
+  #overlay .chip .cv { font-family: 'Cinzel', Georgia, serif; font-size: 14px; font-weight: 700; color: #f0e2c8; }
+  #overlay .chip.done { border-color: #9a7a48; }
+  #overlay .chip.done .cv::before { content: '\2713  '; color: #ffd25a; }
+  #overlay .chip.cur { border-color: #d81e1e; box-shadow: 0 0 12px rgba(216, 30, 30, 0.45); background: rgba(44, 10, 14, 0.92); cursor: default; }
+  #overlay .chip.todo { opacity: 0.45; cursor: default; }
+  #overlay .selmain { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 18px; margin-top: 12px; text-align: left; }
+  #overlay .opts { display: flex; flex-direction: column; gap: 8px; }
+  #overlay .opt { display: flex; align-items: center; gap: 12px; padding: 8px 12px; cursor: pointer; border: 1px solid #4a3a30; border-radius: 8px; background: rgba(20, 12, 14, 0.88); font: inherit; text-align: left; color: inherit; transition: border-color 0.15s, box-shadow 0.15s; }
+  #overlay .opt:hover { border-color: #9a7a48; }
+  #overlay .opt.sel { border-color: #d81e1e; box-shadow: 0 0 16px rgba(216, 30, 30, 0.45); background: rgba(44, 10, 14, 0.92); }
+  #overlay .opt .oi { width: 120px; height: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  #overlay .opt .oi svg { max-width: 120px; max-height: 52px; }
+  #overlay .opt .ot { display: flex; flex-direction: column; }
+  #overlay .opt .ot b { font-family: 'Cinzel', Georgia, serif; font-size: 17px; color: #f0e2c8; }
+  #overlay .opt .ot span { font-size: 14px; font-style: italic; color: #a8987e; }
+  #overlay .opt.lvl4 .ot b { color: #ff5040; text-shadow: 0 0 10px rgba(255, 40, 20, 0.6); }
+  #overlay .opt.lvl3 .ot b { color: #ff9a80; }
+  #overlay .detail { padding: 14px 20px; border: 1px solid #6a4a38; border-radius: 10px; background: rgba(14, 8, 10, 0.92); }
+  #overlay .detail .big { height: 150px; display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+  #overlay .detail.diff .big svg, #overlay .detail.shield .big svg { width: 150px; height: 150px; }
+  #overlay .opt .oi .skulls svg { width: 52px; height: 52px; }
+  #overlay .tile .ti .skulls svg { width: 50px; height: 50px; }
+  #overlay .detail.weapon .big svg, #overlay .detail.combo .big svg { width: 100%; height: auto; max-height: 150px; }
+  #overlay .detail h3 { margin: 2px 0; font-family: 'Cinzel Decorative', Georgia, serif; font-size: 26px; color: #f0e2c8; }
+  #overlay .detail .tag { margin: 0 0 6px; font-style: italic; color: #d8a870; font-size: 16px; }
+  #overlay .detail .blurb { margin: 0 0 10px; font-size: 16px; color: #c8b8a0; }
+  #overlay .detail .pc { margin-top: 8px; }
+  #overlay .detail .pc b { font-family: 'Cinzel', Georgia, serif; font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: #9a8d78; }
+  #overlay .detail ul { margin: 4px 0 0; padding: 0; list-style: none; }
+  #overlay .detail li { position: relative; padding: 3px 0 3px 24px; font-size: 15px; color: #d8c9b0; }
+  #overlay .detail li.pro::before { content: '+'; position: absolute; left: 4px; font-weight: 700; color: #8ad060; }
+  #overlay .detail li.con::before { content: '\2212'; position: absolute; left: 4px; font-weight: 700; color: #ff5a46; }
+  #overlay .detail .note { margin: 12px 0 0; font-size: 14px; font-style: italic; color: #9a8d78; }
+  #overlay .nav { display: flex; justify-content: center; gap: 14px; margin-top: 16px; }
+  #overlay .nav .begin { margin-top: 0; }
+  #overlay .nav .back { padding: 10px 22px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-size: 16px; color: #d8c9b0; background: rgba(20, 12, 14, 0.9); border: 1px solid #6a5a48; border-radius: 6px; }
+  #overlay .nav .back:hover { border-color: #9a7a48; }
+  #overlay .tiles { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 4px; }
+  #overlay .tile { width: 180px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; cursor: pointer; border: 1px solid #6a4a38; border-radius: 8px; background: rgba(20, 12, 14, 0.9); font: inherit; color: inherit; }
+  #overlay .tile:hover { border-color: #d81e1e; }
+  #overlay .tile .tk { font-family: 'Cinzel', Georgia, serif; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a7d68; }
+  #overlay .tile .ti { height: 54px; display: flex; align-items: center; }
+  #overlay .tile .ti svg { max-width: 150px; max-height: 54px; }
+  #overlay .tile b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; font-size: 15px; }
+  #overlay .tile .tc { font-size: 12px; font-style: italic; color: #8a7d68; }
+  #overlay .confirm .controls { width: fit-content; margin: 6px auto 0; }
+  @media (max-width: 760px) { #overlay .selmain { grid-template-columns: 1fr; } }
   @media (max-width: 640px) { #overlay .stats { grid-template-columns: 1fr; } #overlay .card { width: 100%; } }
 </style>
 </head>
@@ -1823,51 +1876,189 @@ function comboIcon(key) {
   return `<svg viewBox="0 0 160 50" width="150" height="48"><circle cx="80" cy="27" r="17" fill="none" stroke="#ff7a30" stroke-width="2" opacity="0.5"/><circle cx="80" cy="27" r="23" fill="none" stroke="#ff7a30" stroke-width="2" opacity="0.3"/>` +
     `<text x="80" y="36" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-weight="700" font-size="26" fill="#ffd23a" stroke="#5a1a00" stroke-width="1.5">12</text></svg>`;
 }
+// ---- Difficulty skulls: each level's skull looks more evil than the last ----
+// 1 Easy: a round, pale, almost friendly skull. 2 Normal: hollow eyes and a frown.
+// 3 Hard: angry slanted eyes glowing red, cracks, small horns, jagged teeth.
+// 4 Nightmare: a blood-red demon skull with great horns, blazing slit eyes and fangs.
+function skullSvg(level) {
+  const L = level;
+  const bone = ['#e8dcc4', '#d4c2a0', '#b49478', '#7a2018'][L - 1];
+  const shade = ['#b8a888', '#9a8462', '#6e5440', '#3a0806'][L - 1];
+  const hole = L >= 4 ? '#120000' : '#1e120e';
+  let s = `<svg viewBox="0 0 100 112" width="60" height="68" aria-hidden="true">`;
+  if (L >= 3) s += `<defs><filter id="sg${L}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${L >= 4 ? 2.6 : 1.6}"/></filter></defs>`;
+  // horns go behind the head
+  if (L === 3) s += `<path d="M22 30 L10 12 L30 24 Z M78 30 L90 12 L70 24 Z" fill="${shade}"/>`;
+  if (L === 4) s += `<path d="M24 34 C6 26 2 8 12 0 C12 14 22 22 34 24 Z M76 34 C94 26 98 8 88 0 C88 14 78 22 66 24 Z" fill="#2a0604" stroke="#5a1008" stroke-width="1.5"/>`;
+  // cranium (narrower and more pointed as it gets meaner) and jaw
+  const crown = [0, 2, 5, 9][L - 1];
+  s += `<path d="M50 ${8 - crown} C${80 - crown} ${8 - crown} 86 26 86 46 C86 60 80 68 72 72 L28 72 C20 68 14 60 14 46 C14 26 ${20 + crown} ${8 - crown} 50 ${8 - crown} Z" fill="${bone}" stroke="${shade}" stroke-width="2"/>`;
+  s += `<rect x="30" y="66" width="40" height="${L >= 4 ? 26 : 22}" rx="${L >= 3 ? 3 : 7}" fill="${bone}" stroke="${shade}" stroke-width="2"/>`;
+  // cracks
+  if (L >= 3) s += `<path d="M58 ${10 - crown} L54 22 L60 28 L55 36" stroke="${shade}" stroke-width="2" fill="none"/>`;
+  if (L >= 4) s += `<path d="M30 20 L36 30 L31 37" stroke="${shade}" stroke-width="2" fill="none"/>`;
+  // eyes
+  if (L === 1) s += `<circle cx="36" cy="46" r="10" fill="${hole}"/><circle cx="64" cy="46" r="10" fill="${hole}"/><circle cx="39" cy="43" r="2.5" fill="#fff6e0" opacity="0.6"/><circle cx="67" cy="43" r="2.5" fill="#fff6e0" opacity="0.6"/>`;
+  if (L === 2) s += `<ellipse cx="36" cy="47" rx="11" ry="9" fill="${hole}"/><ellipse cx="64" cy="47" rx="11" ry="9" fill="${hole}"/><path d="M24 36 L46 40 M76 36 L54 40" stroke="${shade}" stroke-width="3" stroke-linecap="round"/>`;
+  if (L >= 3) {
+    const eye = L >= 4 ? 'M22 40 L46 48 L40 54 L24 50 Z M78 40 L54 48 L60 54 L76 50 Z' : 'M23 40 L46 46 L42 56 L26 54 Z M77 40 L54 46 L58 56 L74 54 Z';
+    const glow = L >= 4 ? '#ff2a10' : '#d01010';
+    s += `<path d="${eye}" fill="${hole}"/>`;
+    s += `<g filter="url(#sg${L})"><circle cx="37" cy="50" r="${L >= 4 ? 6 : 4}" fill="${glow}"/><circle cx="63" cy="50" r="${L >= 4 ? 6 : 4}" fill="${glow}"/></g>`;
+    s += `<circle cx="37" cy="50" r="${L >= 4 ? 2.6 : 2}" fill="${L >= 4 ? '#ffd080' : '#ff6040'}"/><circle cx="63" cy="50" r="${L >= 4 ? 2.6 : 2}" fill="${L >= 4 ? '#ffd080' : '#ff6040'}"/>`;
+  }
+  // nose
+  s += L <= 2 ? `<path d="M50 56 L45 64 L55 64 Z" fill="${hole}"/>` : `<path d="M50 54 L44 66 L50 62 L56 66 Z" fill="${hole}"/>`;
+  // teeth: neat, then jagged, then fangs
+  const ty = 72, tb = L >= 4 ? 92 : 88;
+  if (L <= 2) { for (let x = 38; x <= 62; x += 8) s += `<line x1="${x}" y1="${ty}" x2="${x}" y2="${tb - 4}" stroke="${shade}" stroke-width="1.6"/>`; if (L === 2) s += `<path d="M34 82 Q50 76 66 82" stroke="${shade}" stroke-width="2" fill="none"/>`; }
+  if (L === 3) s += `<path d="M32 74 L37 82 L42 74 L47 82 L52 74 L57 82 L62 74 L67 82" stroke="${hole}" stroke-width="2.4" fill="none" stroke-linejoin="miter"/>`;
+  if (L === 4) s += `<rect x="31" y="74" width="38" height="8" fill="${hole}"/><path d="M33 74 L37 92 L41 74 Z M59 74 L63 92 L67 74 Z M45 74 L47.5 84 L50 74 Z M50 74 L52.5 84 L55 74 Z" fill="#f0e0c0"/>`;
+  return s + '</svg>';
+}
 function diffIcon(d) {
-  let s = '';
-  for (let i = 0; i < 4; i++) s += `<polygon points="${50 + i * 18},12 ${62 + i * 18},25 ${50 + i * 18},38 ${44 + i * 18},38 ${56 + i * 18},25 ${44 + i * 18},12" fill="${i < d.level ? '#ff3030' : '#3a2a24'}"/>`;
-  return `<svg viewBox="0 0 160 50" width="130" height="36">${s}</svg>`;
+  return `<span class="skulls">${skullSvg(d.level)}</span>`;
 }
-function card(kind, key, name, icon, lines, sel) {
-  return `<div class="card${sel ? ' sel' : ''}" data-kind="${kind}" data-key="${key}"><div class="icon">${icon}</div><h3>${name}</h3><ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul></div>`;
-}
+
+// ---- Full detail for each choice: shown big on the right of each selection screen ----
+const DETAIL = {
+  diff: {
+    easy: { tag: 'A gentler tide', blurb: 'For learning the weapons and the map without being swarmed.',
+      pros: ['Enemies move 25% slower', 'About 40% fewer of them at once', 'Half again as long to see each strike coming', 'Long pauses between strikes'], cons: [] },
+    normal: { tag: 'The tide as intended', blurb: 'The game as it was designed: the tide speeds up and thickens the longer you survive.',
+      pros: ['Standard speed, numbers and timing'], cons: [] },
+    hard: { tag: 'Faster, thicker, meaner', blurb: 'Enemies close in quicker, in bigger packs, and strike with less warning.',
+      pros: [], cons: ['Enemies move 20% faster', '40% more of them at once', 'A quarter less warning before each strike', 'Short pauses between strikes'] },
+    nightmare: { tag: 'No mercy', blurb: 'A swarm that never lets up. Every mistake costs a piece of your weapon.',
+      pros: [], cons: ['Enemies move 40% faster', 'Almost twice as many at once', 'Barely any warning before a strike', 'Almost no pause between strikes'] },
+  },
+  weapon: {
+    long: { tag: 'Reach over power', blurb: 'A long blade that keeps the tide at arm\'s length. Every hit you take shortens it.',
+      pros: ['Longest sword reach', 'Strikes enemies before they reach you'], cons: ['Softer hits: darter in 2, gulper in 3, brute in 4', 'Each hit you take breaks off a piece of the blade'] },
+    short: { tag: 'Power over reach', blurb: 'A short, heavy blade for fighting up close. Every hit you take shortens it.',
+      pros: ['Hard hits: darter in 1, gulper in 2, brute in 3', 'Each hit you take breaks off only a small piece'], cons: ['Short reach: you have to get in close'] },
+    mace: { tag: 'Crushing weight', blurb: 'Every blow lands with a ground-shaking thud, but each hit you take knocks a spike off.',
+      pros: ['Crushing hits: darter and gulper in 1, brute in 2', 'Huge knockback and a ground-shaking thud'], cons: ['Loses spikes and power with every hit you take', 'Medium reach'] },
+    whip: { tag: 'Reach for days', blurb: 'Ten glowing links: your health is exactly how many are left.',
+      pros: ['Longest reach by far', 'Your health is easy to read: 10 links', 'Each heal adds a whole link back'], cons: ['Weakest hits: darter in 2, gulper in 4, brute in 6', 'Each hit you take breaks a link'] },
+  },
+  shield: {
+    tower: { tag: 'A wall with a big map', blurb: 'A tall shield with a wide map on its face, slow to bring to bear.',
+      pros: ['Big map: wide range, shows enemy types', 'Takes 8 blocked hits or slams to black out', 'Widest ground slam'], cons: ['Slow to raise and lower', 'Weaker double jump'] },
+    round: { tag: 'Quick and light', blurb: 'A small shield that snaps up fast, with a small, simple map.',
+      pros: ['Quick to raise and lower', 'Full double jump'], cons: ['Small map: short range, plain dots', 'Blacks out after 4 blocked hits or slams', 'Small ground slam'] },
+    glass: { tag: 'Clear until it breaks', blurb: 'A crystal shield whose map stays perfectly clear, until anything hits it.',
+      pros: ['Clear map while it is whole', 'Rebuilds itself after a few seconds', 'Fastest to raise, full double jump'], cons: ['Shatters on any blocked hit or ground slam', 'No map at all while it is broken'] },
+  },
+  combo: {
+    bolts: { tag: 'One bolt per kill', blurb: 'Your kill streak fills a quiver of lightning bolts to throw one at a time.',
+      pros: ['Every bolt kills whatever it hits', 'Long range, aimed exactly where you look', 'Spend as few or as many as you like'], cons: ['One kill per bolt', 'You move slower while aiming'] },
+    bomb: { tag: 'Everything at once', blurb: 'Your kill streak becomes a bomb over your head. Throw it, and its size sets the blast.',
+      pros: ['Kills everything inside the blast', 'Bigger streak, wider blast (up to 16 m)'], cons: ['Spends your whole streak in one throw', 'Short throw, and a fuse before it blows'] },
+  },
+};
+const COMBO_NOTE = 'A combo starts at two kills in a row. Getting hit resets it. Hold F to spend it mending your shield instead.';
+
+// ---- The build screens: difficulty, weapon, shield, combo, then the controls to confirm ----
+const STEPS = [
+  { kind: 'diff', label: 'Difficulty', title: 'Choose your difficulty', list: () => Object.values(DIFFS), get: () => pick.diff, set: v => { pick.diff = v; }, icon: v => diffIcon(v) },
+  { kind: 'weapon', label: 'Weapon', title: 'Choose your weapon', list: () => Object.values(WEAPONS), get: () => pick.weapon, set: v => { pick.weapon = v; }, icon: v => weaponIcon(v.key) },
+  { kind: 'shield', label: 'Shield', title: 'Choose your shield', list: () => Object.values(SHIELDS), get: () => pick.shield, set: v => { pick.shield = v; }, icon: v => shieldIcon(v.key) },
+  { kind: 'combo', label: 'Combo', title: 'Choose your combo power', list: () => Object.values(COMBOS), get: () => pick.combo, set: v => { pick.combo = v; }, icon: v => comboIcon(v.key) },
+];
+let selStep = 0;
 function openSelection() {
   state = 'select';
   mouseDown = false; rmbDown = false;
   for (const k in keys) keys[k] = false;
   if (document.pointerLockElement) document.exitPointerLock();
+  selStep = 0;
   showSelection();
 }
+// The build so far, across the top of every screen; finished steps can be clicked to go back
+function buildBar() {
+  return '<div class="buildbar">' + STEPS.map((st, i) => {
+    const v = st.get(), cls = i === selStep ? 'cur' : i < selStep ? 'done' : 'todo';
+    return `<button type="button" class="chip ${cls}" data-step="${i}"${i > selStep ? ' disabled' : ''}><span class="cn">${i + 1}. ${st.label}</span>` +
+      `<span class="cv">${i <= selStep || selStep >= STEPS.length ? v.name : '—'}</span></button>`;
+  }).join('<span class="arrow">&rsaquo;</span>') +
+    `<span class="arrow">&rsaquo;</span><button type="button" class="chip ${selStep >= STEPS.length ? 'cur' : 'todo'}" data-step="${STEPS.length}" disabled><span class="cn">5. Confirm</span><span class="cv">Controls</span></button></div>`;
+}
+function detailHTML(st, v) {
+  const d = DETAIL[st.kind][v.key];
+  const li = (arr, cls) => arr.map(x => `<li class="${cls}">${x}</li>`).join('');
+  return `<div class="big">${st.icon(v)}</div><h3>${v.name}</h3><p class="tag">${d.tag}</p><p class="blurb">${d.blurb}</p>` +
+    (d.pros.length ? `<div class="pc"><b>Pros</b><ul>${li(d.pros, 'pro')}</ul></div>` : '') +
+    (d.cons.length ? `<div class="pc"><b>Cons</b><ul>${li(d.cons, 'con')}</ul></div>` : '') +
+    (st.kind === 'combo' ? `<p class="note">${COMBO_NOTE}</p>` : '');
+}
 function showSelection() {
-  const html = `<div class="pick"><h2>Choose your gear</h2>` +
-    `<p class="hint">Reach the flag hidden in the fog, round after round. What you pick now stays with you until you fall.</p>` +
-    `<div class="plabel">Weapon</div><div class="prow">` + Object.values(WEAPONS).map(w => card('weapon', w.key, w.name, weaponIcon(w.key), w.lines, w === pick.weapon)).join('') + `</div>` +
-    `<div class="plabel">Shield</div><div class="prow">` + Object.values(SHIELDS).map(s => card('shield', s.key, s.name, shieldIcon(s.key), s.lines, s === pick.shield)).join('') + `</div>` +
-    `<div class="plabel">Combo power</div><div class="prow">` + Object.values(COMBOS).map(c => card('combo', c.key, c.name, comboIcon(c.key), c.lines, c === pick.combo)).join('') + `</div>` +
-    `<div class="plabel">Difficulty</div><div class="prow diff">` + Object.values(DIFFS).map(d => card('diff', d.key, d.name, diffIcon(d), d.lines, d === pick.diff)).join('') + `</div>` +
-    `<button class="begin" type="button">Begin</button>` +
-    `<div class="secret" hidden><b>Hidden settings</b><label>Glass shield rebuild time <input type="number" min="0.5" max="60" step="0.5" value="${settings.glassRebuild}"> seconds</label><button class="save" type="button">Save</button></div></div>`;
+  if (selStep >= STEPS.length) { showConfirm(); return; }
+  const st = STEPS[selStep], cur = st.get();
+  const opts = st.list().map(v => `<button type="button" class="opt${v === cur ? ' sel' : ''}${st.kind === 'diff' ? ' lvl' + v.level : ''}" data-key="${v.key}">` +
+    `<span class="oi">${st.icon(v)}</span><span class="ot"><b>${v.name}</b><span>${DETAIL[st.kind][v.key].tag}</span></span></button>`).join('');
+  const next = selStep + 1 < STEPS.length ? `Next: ${STEPS[selStep + 1].label} &rsaquo;` : 'Review build &rsaquo;';
+  const html = `<div class="pick build">` + buildBar() +
+    `<h2>${st.title}</h2>` +
+    `<div class="selmain"><div class="opts">${opts}</div><div class="detail ${st.kind}">${detailHTML(st, cur)}</div></div>` +
+    `<div class="nav">${selStep > 0 ? '<button type="button" class="back">&lsaquo; Back</button>' : ''}<button type="button" class="begin next">${next}</button></div>` +
+    (st.kind === 'weapon' ? `<div class="secret" hidden><b>Hidden settings</b><label>Glass shield rebuild time <input type="number" min="0.5" max="60" step="0.5" value="${settings.glassRebuild}"> seconds</label><button class="save" type="button">Save</button></div>` : '') +
+    `</div>`;
   showOverlay(html);
   hud.overlay.classList.add('interactive');
   const ov = hud.overlay;
-  ov.querySelectorAll('.card').forEach(el => el.addEventListener('click', () => {
-    const k = el.dataset.key;
-    if (el.dataset.kind === 'weapon') pick.weapon = WEAPONS[k]; else if (el.dataset.kind === 'combo') pick.combo = COMBOS[k]; else if (el.dataset.kind === 'diff') pick.diff = DIFFS[k]; else pick.shield = SHIELDS[k];
-    ov.querySelectorAll(`.card[data-kind="${el.dataset.kind}"]`).forEach(c => c.classList.toggle('sel', c === el));
+  ov.querySelectorAll('.opt').forEach(el => el.addEventListener('click', () => {
+    const v = st.list().find(x => x.key === el.dataset.key);
+    st.set(v);
+    ov.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o === el));
+    ov.querySelector('.detail').innerHTML = detailHTML(st, v);
+    ov.querySelector(`.chip[data-step="${selStep}"] .cv`).textContent = v.name;
+    hookSecret(ov);
   }));
-  // secret: five quick clicks on any weapon picture open the hidden settings
-  ov.querySelectorAll('.card[data-kind="weapon"] .icon').forEach(el => el.addEventListener('click', () => {
+  ov.querySelectorAll('.chip[data-step]').forEach(el => el.addEventListener('click', () => {
+    const i = +el.dataset.step;
+    if (i <= selStep) { selStep = i; showSelection(); }
+  }));
+  ov.querySelector('.next').addEventListener('click', () => { selStep++; showSelection(); });
+  const back = ov.querySelector('.back');
+  if (back) back.addEventListener('click', () => { selStep--; showSelection(); });
+  if (st.kind === 'weapon') {
+    hookSecret(ov);
+    ov.querySelector('.secret .save').addEventListener('click', () => {
+      const v = parseFloat(ov.querySelector('.secret input').value);
+      if (v > 0) { settings.glassRebuild = v; saveSettings(); }
+      ov.querySelector('.secret').hidden = true;
+    });
+  }
+}
+// secret: five quick clicks on the big weapon picture open the hidden settings
+function hookSecret(ov) {
+  const big = ov.querySelector('.detail.weapon .big');
+  if (!big) return;
+  big.addEventListener('click', () => {
     const now = performance.now();
     secretClicks = secretClicks.filter(c => now - c < 3000);
     secretClicks.push(now);
     if (secretClicks.length >= 5) { ov.querySelector('.secret').hidden = false; secretClicks = []; }
-  }));
-  ov.querySelector('.secret .save').addEventListener('click', () => {
-    const v = parseFloat(ov.querySelector('.secret input').value);
-    if (v > 0) { settings.glassRebuild = v; saveSettings(); }
-    ov.querySelector('.secret').hidden = true;
   });
-  ov.querySelector('.begin').addEventListener('click', () => {
+}
+// Last screen: the whole build, and the controls as they apply to it
+function showConfirm() {
+  selStep = STEPS.length;
+  const tiles = STEPS.map((st, i) => `<button type="button" class="tile" data-step="${i}"><span class="tk">${st.label}</span><span class="ti">${st.icon(st.get())}</span><b>${st.get().name}</b><span class="tc">Change</span></button>`).join('');
+  const html = `<div class="pick build confirm">` + buildBar() +
+    `<h2>Your build</h2><div class="tiles">${tiles}</div>` +
+    `<div class="plabel">Controls for this build</div>` + controlsHTML(pick) +
+    `<div class="nav"><button type="button" class="back">&lsaquo; Back</button><button type="button" class="begin go-play">Begin</button></div></div>`;
+  showOverlay(html);
+  hud.overlay.classList.add('interactive');
+  const ov = hud.overlay;
+  ov.querySelectorAll('[data-step]').forEach(el => el.addEventListener('click', () => {
+    const i = +el.dataset.step;
+    if (i < STEPS.length) { selStep = i; showSelection(); }
+  }));
+  ov.querySelector('.back').addEventListener('click', () => { selStep = STEPS.length - 1; showSelection(); });
+  ov.querySelector('.go-play').addEventListener('click', () => {
     weapon = pick.weapon;
     comboMode = pick.combo.key;
     diff = pick.diff;
@@ -1878,6 +2069,7 @@ function showSelection() {
     beginRound();
   });
 }
+
 function equip() {
   const p = player;
   applyWeaponLook();
@@ -3278,8 +3470,8 @@ showOverlay(
   '<h1>BLADE TIDE</h1>' +
   '<p>Your weapon is your life. Every hit you take breaks a piece off it.</p>' +
   '<p>Find the flag hidden in the fog each round: the map on your shield shows the way. Slay red blood enemies to mend your weapon.</p>' +
-  controlsHTML() +
-  '<p class="go">Click to start</p>'
+  '<p>Pick a difficulty, a weapon, a shield and a combo power to build your fighter. The controls for your build come last.</p>' +
+  '<p class="go">Click to build your fighter</p>'
 );
 
 // Controls drawn as key caps and mouse buttons, one control per row
@@ -3292,16 +3484,25 @@ function mouseSvg(kind) {
     `<rect x="12.5" y="2" width="19" height="30" rx="9.5" fill="none" stroke="${c}" stroke-width="2"/>` +
     `<line x1="22" y1="2.5" x2="22" y2="13" stroke="${c}" stroke-width="1.6"/><line x1="12.5" y1="13" x2="31.5" y2="13" stroke="${c}" stroke-width="1.6"/>${arrows}</svg>`;
 }
-function controlsHTML() {
+// The controls, worded for the build you picked (weapon, shield and combo power)
+function controlsHTML(b) {
   const row = (keys, label) => `<div class="crow"><div class="ckeys">${keys}</div><div class="clbl">${label}</div></div>`;
+  const w = b.weapon, sh = b.shield.name, glass = b.shield.key === 'glass';
+  const attack = w.kind === 'whip' ? 'Tap to crack the whip' : w.kind === 'mace' ? 'Tap to smash with the mace' : `Tap to swing the ${w.name.toLowerCase()}`;
+  const mapNote = b.shield.key === 'tower' ? 'Its big map shows enemy types and the way to the flag'
+    : b.shield.key === 'round' ? 'Its small map shows nearby enemies and the way to the flag'
+    : 'Its clear map shows nearby enemies and the way to the flag, until it shatters';
+  const rmb = b.combo.key === 'bomb'
+    ? row(mouseSvg('right'), 'Throw your combo as a bomb<br><span class="sub">It lands a few steps ahead, shows its blast range, then explodes</span>')
+    : row(mouseSvg('right'), 'Hold to aim a lightning bolt, release to throw it<br><span class="sub">Each bolt spends one point of combo and kills whatever it hits</span>');
   return '<div class="controls">' +
     row('<span class="wasd"><kbd class="w">W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>', 'Move') +
     row(mouseSvg('look'), 'Turn the camera') +
-    row(mouseSvg('left'), 'Tap to swing &middot; hold to charge a 360&deg; spin, release to unleash<br><span class="sub">Hold in mid-air: ground slam</span>') +
-    row(mouseSvg('right'), 'Lightning Bolts: hold to aim, release to hurl a bolt<br><span class="sub">Combo Bomb: press to throw your kill streak as a bomb</span>') +
-    row('<kbd>F</kbd>', 'Hold to mend your shield with your combo<br><span class="sub">Slow, and each mend spends a point you could have thrown</span>') +
-    row('<kbd class="wide">Shift</kbd>', 'Hold to raise your shield<br><span class="sub">Blocks attacks from the front. The map on its face shows nearby enemies and the way to the flag</span>') +
-    row('<kbd class="wide">Space</kbd>', 'Jump') +
+    row(mouseSvg('left'), `${attack} &middot; hold to charge a 360&deg; spin, release to unleash<br><span class="sub">Hold in mid-air: slam your ${sh.toLowerCase()} into the ground</span>`) +
+    rmb +
+    row('<kbd>F</kbd>', `Hold to mend your ${sh.toLowerCase()} with combo<br><span class="sub">${glass ? 'Each point takes 2 seconds off its rebuild' : 'Each point wipes one hit\'s damage off its map'}; slow, and every point spent is one you can't ${b.combo.key === 'bomb' ? 'add to your bomb' : 'throw'}</span>`) +
+    row('<kbd class="wide">Shift</kbd>', `Hold to raise your ${sh.toLowerCase()}<br><span class="sub">Blocks attacks from the front. ${mapNote}</span>`) +
+    row('<kbd class="wide">Space</kbd>', 'Jump &middot; press again in mid-air to double jump') +
     row('<kbd>Esc</kbd>', 'Pause') +
     '</div>';
 }
