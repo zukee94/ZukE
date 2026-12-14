@@ -58,6 +58,14 @@ function load() { try { return JSON.parse(localStorage.getItem(LOG_KEY) || '[]')
 const fmt = s => s === null || s === undefined ? '—' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// How the combo was spent: bolts thrown or bombs thrown, plus points spent fixing the shield
+const isBomb = r => r.comboPower === 'Combo Bomb';
+const withUse = r => ({ ...r, comboPower: r.comboPower || 'Lightning Bolts', comboUsedOnAttacks: isBomb(r) ? (r.comboBombs || 0) : (r.boltsThrown || 0), comboUsedOnShield: r.comboSpentMending || 0 });
+function comboUse(r) {
+  const u = withUse(r), n = u.comboUsedOnAttacks, m = u.comboUsedOnShield;
+  const att = isBomb(r) ? n + (n === 1 ? ' bomb' : ' bombs') : n + (n === 1 ? ' bolt' : ' bolts');
+  return att + ' · ' + m + (m === 1 ? ' shield fix' : ' shield fixes');
+}
 function render() {
   const log = load().slice().reverse();                 // newest first
   const cards = document.getElementById('cards'), table = document.getElementById('runs');
@@ -75,12 +83,11 @@ function render() {
     card('Most picked shield', ts ? esc(ts[0]) : '—') +
     card('Combo Bomb runs', log.filter(r => r.comboPower === 'Combo Bomb').length + ' of ' + log.length);
   if (!log.length) { table.innerHTML = '<tr><td class="empty">No runs yet. Play a round and die to log your first run.</td></tr>'; return; }
-  const head = ['Date', 'Survived', 'Rounds', 'Kills', 'Combo power', 'Max combo', 'Avg. s between attacks', 'Slams', 'Bolts', 'Max bolts / combo', 'Bombs', 'Biggest bomb', 'Bomb kills', 'Combo on mending', 'Shield raised', 'Shield hits', 'Worst map loss', 'Glass shattered'];
+  const head = ['Date', 'Survived', 'Rounds', 'Kills', 'Combo power', 'Max combo', 'Avg. s between attacks', 'Slams', 'Lightning/bomb use', 'Shield raised', 'Shield hits', 'Worst map loss', 'Glass shattered'];
   let html = '<tr>' + head.map(h => `<th>${h}</th>`).join('') + '</tr>';
   log.forEach((r, i) => {
     html += `<tr class="run" data-i="${i}"><td>${esc(new Date(r.date).toLocaleString())}</td><td class="n">${fmt(r.survivedSec)}</td><td class="n">${r.roundsSurvived}</td><td class="n">${r.kills}</td><td>${esc(r.comboPower || 'Lightning Bolts')}</td>` +
-      `<td class="n">${r.maxCombo}</td><td class="n">${r.avgSecBetweenAttacks ?? '—'}</td><td class="n">${r.groundSlams}</td><td class="n">${r.boltsThrown}</td><td class="n">${r.maxBoltsBetweenComboResets}</td>` +
-      `<td class="n">${r.comboBombs ?? '—'}</td><td class="n">${r.biggestComboBomb ?? '—'}</td><td class="n">${r.comboBombKills ?? '—'}</td><td class="n">${r.comboSpentMending ?? '—'}</td>` +
+      `<td class="n">${r.maxCombo}</td><td class="n">${r.avgSecBetweenAttacks ?? '—'}</td><td class="n">${r.groundSlams}</td><td>${esc(comboUse(r))}</td>` +
       `<td class="n">${r.shieldRaises}</td><td class="n">${r.shieldHits}</td><td class="n">${r.worstMapLossPct}%</td><td class="n">${r.glassShatters}</td></tr>`;
     html += `<tr class="detail" data-for="${i}" hidden><td colspan="${head.length}"><table><tr><th>Round</th><th>Weapon</th><th>Shield</th><th>Shield raised</th><th>Shield hits</th><th>Map lost</th><th>Time to flag</th></tr>` +
       r.rounds.map(x => `<tr><td class="n">${x.round}</td><td>${esc(x.weapon)}</td><td>${esc(x.shield)}</td><td class="n">${x.shieldRaises}</td><td class="n">${x.shieldHits}</td><td class="n">${x.mapLossPct}%</td>` +
@@ -104,11 +111,11 @@ const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 document.getElementById('json').addEventListener('click', () => download(`blade-tide-log-${stamp()}.json`, JSON.stringify(load(), null, 2), 'application/json'));
 document.getElementById('csv').addEventListener('click', () => {
   const cols = ['runId', 'playerId', 'date', 'version', 'survivedSec', 'roundsSurvived', 'kills', 'maxCombo', 'avgSecBetweenAttacks', 'attacks', 'groundSlams',
-    'comboPower', 'boltsThrown', 'maxBoltsBetweenComboResets', 'comboBombs', 'biggestComboBomb', 'comboBombKills', 'comboSpentMending', 'shieldRaises', 'shieldHits', 'worstMapLossPct', 'glassShatters', 'glassRebuildSec'];
+    'comboPower', 'comboUsedOnAttacks', 'comboUsedOnShield', 'shieldRaises', 'shieldHits', 'worstMapLossPct', 'glassShatters', 'glassRebuildSec'];
   const rcols = ['round', 'weapon', 'shield', 'shieldRaises', 'shieldHits', 'mapLossPct', 'timeToFlagSec', 'diedAfterSec'];
   const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [cols.concat(rcols.map(c => 'round_' + c)).join(',')];
-  load().forEach(r => r.rounds.forEach(x => lines.push(cols.map(c => q(r[c])).concat(rcols.map(c => q(x[c]))).join(','))));
+  load().map(withUse).forEach(r => r.rounds.forEach(x => lines.push(cols.map(c => q(r[c])).concat(rcols.map(c => q(x[c]))).join(','))));
   download(`blade-tide-log-${stamp()}.csv`, lines.join('\n'), 'text/csv');
 });
 document.getElementById('clear').addEventListener('click', () => {

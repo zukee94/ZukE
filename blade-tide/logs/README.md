@@ -17,11 +17,10 @@ One row per round. A run's overall stats are repeated on each of its rows.
 | roundsSurvived | Rounds where the player reached the flag |
 | kills, maxCombo | Enemies killed, and the longest kill streak without being hit |
 | avgSecBetweenAttacks, attacks | Average seconds between attacks (counted from the first attack), and the attack count |
-| groundSlams, boltsThrown | Ground slams used, and lightning bolts thrown |
-| maxBoltsBetweenComboResets | Most bolts thrown between two hits taken |
-| comboPower | Lightning Bolts or Combo Bomb (empty in runs logged before the choice existed) |
-| comboBombs, biggestComboBomb, comboBombKills | Combo bombs set off, the largest count detonated at once, and enemies they killed |
-| comboSpentMending | Combo points spent mending the shield (hold F) instead of on bolts or bombs |
+| groundSlams | Ground slams used |
+| comboPower | Lightning Bolts or Combo Bomb |
+| comboUsedOnAttacks | Lightning/bomb use: how many bolts (Lightning Bolts) or bombs (Combo Bomb) were thrown |
+| comboUsedOnShield | Combo points spent fixing the shield (hold F) |
 | shieldRaises, shieldHits | Times the shield was raised, and hits it blocked |
 | worstMapLossPct | The most of the shield map that was ever blacked out |
 | glassShatters, glassRebuildSec | Glass shield breaks, and its rebuild time setting |

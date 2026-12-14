@@ -102,6 +102,7 @@ const JUMP_VEL = 10.5;           // about 2.3 m high
 const DOUBLE_JUMP_VEL = 9.5;    // second jump in mid-air, with a forward flip
 const GRAVITY = 24;
 const PLAYER_SPEED = 6.5;
+const FLAG_MIN_WALK = 180;      // seconds of walking, minimum, from where a round starts to its flag
 const MOUSE_SENS = 0.0025;
 const CAM_DIST = 6;
 const ARM = 0.5;                // shoulder to hand
@@ -1708,7 +1709,8 @@ function noteAttack() {
   stats.lastAttack = elapsed;
 }
 function placeFlag() {
-  const a = Math.random() * Math.PI * 2, d = Math.min(95, 50 + round * 7);
+  // always far away: at least a 3-minute walk at full speed (about 1.2 km), a little further at random
+  const a = Math.random() * Math.PI * 2, d = PLAYER_SPEED * FLAG_MIN_WALK * (1 + Math.random() * 0.15);
   flag.x = player.x + Math.cos(a) * d;
   flag.z = player.z + Math.sin(a) * d;
   flag.active = true;
@@ -1895,6 +1897,8 @@ function saveRunToLog() {
     biggestComboBomb: s.biggestBomb,
     comboBombKills: s.bombKills,
     comboSpentMending: s.mends,
+    comboUsedOnAttacks: comboMode === 'bomb' ? s.bombs : s.arrows,
+    comboUsedOnShield: s.mends,
     shieldRaises: s.shieldUses,
     shieldHits: s.shieldHits,
     worstMapLossPct: Math.round(s.maxObscure * 100),
@@ -1923,9 +1927,7 @@ function showDeathScreen() {
     ['Enemies killed', kills], ['Max combo', bestCombo],
     ['Avg. time between attacks', avg], ['Ground slams', s.slams],
     ['Combo power', COMBOS[comboMode].name],
-    ...(comboMode === 'bomb' ? [['Combo bombs set off', s.bombs], ['Biggest bomb', s.biggestBomb], ['Kills by combo bombs', s.bombKills]]
-      : [['Bolts thrown', s.arrows], ['Most bolts between combo resets', s.maxArrowsStreak]]),
-    ['Combo spent mending the shield', s.mends],
+    ['Lightning/bomb use', (comboMode === 'bomb' ? s.bombs + (s.bombs === 1 ? ' bomb' : ' bombs') : s.arrows + (s.arrows === 1 ? ' bolt' : ' bolts')) + ' · ' + s.mends + (s.mends === 1 ? ' shield fix' : ' shield fixes')],
     ['Times the shield was raised', s.shieldUses], ['Hits taken on the shield', s.shieldHits],
     ['Worst map loss', pct(s.maxObscure)], ['Times the glass shield shattered', s.glassBreaks],
   ];
