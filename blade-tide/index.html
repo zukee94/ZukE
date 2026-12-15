@@ -62,6 +62,10 @@
   #overlay .stats b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; white-space: nowrap; }
   #overlay .logged { font-size: 15px; font-style: italic; color: #9a8d78; }
   #overlay .loglink { display: inline-block; margin-top: 4px; padding: 8px 18px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 15px; letter-spacing: 0.06em; color: #f0e2c8; text-decoration: none; border: 1px solid #9a7a48; border-radius: 6px; background: rgba(44, 20, 14, 0.9); }
+  #overlay .endnav { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 10px; }
+  #overlay .endnav .begin { margin-top: 0; padding: 12px 40px; font-size: 20px; }
+  #overlay .endnav .loglink { margin-top: 0; font-weight: 400; color: #c8b8a0; background: rgba(20, 12, 14, 0.85); border-color: #6a5a48; }
+  #overlay .keys { margin-top: 10px; font-size: 14px; font-style: italic; color: #8a7d68; }
   #overlay .loglink:hover { border-color: #d81e1e; box-shadow: 0 0 14px rgba(216, 30, 30, 0.45); }
   #overlay table { margin: 8px auto; border-collapse: collapse; font-size: 15px; color: #d8c9b0; }
   #overlay th { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 13px; letter-spacing: 0.06em; color: #9a8d78; }
@@ -159,7 +163,7 @@ const JUMP_VEL = 10.5;           // about 2.3 m high
 const DOUBLE_JUMP_VEL = 9.5;    // second jump in mid-air, with a forward flip
 const GRAVITY = 24;
 const PLAYER_SPEED = 6.5;
-const FLAG_MIN_WALK = 180;      // seconds of walking, minimum, from where a round starts to its flag
+const FLAG_MIN_WALK = 90;       // seconds of walking, minimum, from where a round starts to its flag
 const MOUSE_SENS = 0.0025;
 const CAM_DIST = 6;
 const ARM = 0.5;                // shoulder to hand
@@ -1261,7 +1265,7 @@ function lockMouse() { try { const r = renderer.domElement.requestPointerLock();
 function handlePress() {
   if (state === 'title') { startGame(); return; }
   if (state === 'paused') { lockMouse(); state = 'play'; hideOverlay(); return; }
-  if (state === 'over') { if (overTimer <= 0) startGame(); return; }
+  // the death screen starts a new run only from its New Run button (or R), not a stray click
 }
 
 // =====================================================================
@@ -1747,6 +1751,55 @@ const beaconGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, col
 beaconGlow.position.y = 4.5;
 beaconGlow.scale.setScalar(1.2);
 flagG.add(beaconGlow);
+// Sky beam: every few seconds a column of light flares up over the flag, so you can tell
+// you are heading the right way. The flag is far beyond the draw distance, so the beam is
+// drawn along the line to it at the edge of view, widened with distance, and ignores the fog.
+const SKY_BEAM = { period: 7, rise: 0.35, hold: 1.1, fall: 0.9, maxDraw: 150, height: 170 };
+function beamTexture() {
+  const c = document.createElement('canvas');
+  c.width = 32; c.height = 256;
+  const g = c.getContext('2d');
+  const v = g.createLinearGradient(0, 0, 0, 256);           // fades out toward the top
+  v.addColorStop(0, 'rgba(255,255,255,0)'); v.addColorStop(0.55, 'rgba(255,255,255,0.35)'); v.addColorStop(1, 'rgba(255,255,255,1)');
+  g.fillStyle = v; g.fillRect(0, 0, 32, 256);
+  g.globalCompositeOperation = 'destination-in';             // and is soft at its sides
+  const h = g.createLinearGradient(0, 0, 32, 0);
+  h.addColorStop(0, 'rgba(0,0,0,0)'); h.addColorStop(0.5, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = h; g.fillRect(0, 0, 32, 256);
+  return new THREE.CanvasTexture(c);
+}
+const beamTex = beamTexture();
+const beamMat = (color, op) => new THREE.MeshBasicMaterial({ map: beamTex, color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+const skyBeam = new THREE.Group();
+// two crossed planes per layer read as a soft column from every side
+for (const [w, c, op] of [[1, 0xffe0a0, 0.9], [3.2, 0xffa040, 0.45]]) {
+  const m = beamMat(c, op);
+  for (const r of [0, Math.PI / 2]) {
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, 1).translate(0, 0.5, 0), m);
+    pl.rotation.y = r;
+    pl.userData.op = op;
+    skyBeam.add(pl);
+  }
+}
+skyBeam.renderOrder = 5;
+skyBeam.visible = false;
+scene.add(skyBeam);
+function updateSkyBeam() {
+  const p = player;
+  if (!flag.active || safe || state === 'over') { skyBeam.visible = false; return; }
+  const B = SKY_BEAM, k = (t % B.period);
+  const a = k < B.rise ? k / B.rise : k < B.rise + B.hold ? 1 : Math.max(0, 1 - (k - B.rise - B.hold) / B.fall);
+  skyBeam.visible = a > 0.001;
+  if (!skyBeam.visible) return;
+  const dx = flag.x - p.x, dz = flag.z - p.z, d = Math.hypot(dx, dz) || 1;
+  const drawD = Math.min(d, B.maxDraw);
+  skyBeam.position.set(p.x + dx / d * drawD, 0, p.z + dz / d * drawD);
+  const wide = clamp(drawD / 25, 1, 6) * (1 + (1 - a) * 0.4);     // wider far off; it swells as it fades
+  skyBeam.scale.set(wide, B.height, wide);
+  skyBeam.rotation.y = Math.atan2(dx, dz);
+  const near = clamp((d - 6) / 20, 0.15, 1);                       // dimmer when you are almost there
+  for (const pl of skyBeam.children) pl.material.opacity = pl.userData.op * a * near;
+}
 const safeRing = new THREE.Mesh(new THREE.RingGeometry(SAFE_R - 0.25, SAFE_R, 64).rotateX(-Math.PI / 2),
   new THREE.MeshBasicMaterial({ color: 0xffc060, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 safeRing.position.y = 0.05;
@@ -1766,7 +1819,7 @@ function noteAttack() {
   stats.lastAttack = elapsed;
 }
 function placeFlag() {
-  // always far away: at least a 3-minute walk at full speed (about 1.2 km), a little further at random
+  // always far away: at least a 1.5-minute walk at full speed (about 585 m), a little further at random
   const a = Math.random() * Math.PI * 2, d = PLAYER_SPEED * FLAG_MIN_WALK * (1 + Math.random() * 0.15);
   flag.x = player.x + Math.cos(a) * d;
   flag.z = player.z + Math.sin(a) * d;
@@ -1809,6 +1862,7 @@ function updateRound(dt) {
   if (safe.t >= SAFE_HOLD + SAFE_FADE) { flag.active = false; flagG.visible = false; safe = null; beginRound(); }
 }
 function updateFlagVisual() {
+  updateSkyBeam();
   if (!flagG.visible) return;
   const pos = bannerGeo.attributes.position, arr = pos.array;
   for (let i = 0; i < pos.count; i++) {
@@ -2157,10 +2211,12 @@ function showDeathScreen() {
     '<div class="stats">' + rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('') + '</div>' +
     '<table><tr><th>Round</th><th>Weapon</th><th>Shield</th><th>Shield raised</th><th>Shield hits</th><th>Map lost</th><th>Time to flag</th></tr>' + table + '</table>' +
     `<p class="logged">${saved ? 'This run was saved to the research log.' : 'This browser blocked saving to the research log.'}</p>` +
-    '<a class="loglink" href="log.html" target="_blank" rel="noopener">Open the research log &rarr;</a>' +
-    '<p class="go">Click anywhere else or press R to try again &middot; L opens the log</p></div>'
+    '<div class="endnav"><button type="button" class="begin newrun">New Run</button>' +
+    '<a class="loglink" href="log.html" target="_blank" rel="noopener">Open log</a></div>' +
+    '<p class="keys">R starts a new run &middot; L opens the log</p></div>'
   );
-  hud.overlay.classList.add('interactive');      // so the log button can be clicked
+  hud.overlay.classList.add('interactive');      // so the buttons can be clicked
+  hud.overlay.querySelector('.newrun').addEventListener('click', () => { if (overTimer <= 0) startGame(); });
 }
 
 // ================= State =================
