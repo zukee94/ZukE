@@ -115,6 +115,7 @@
   #overlay .detail li.norm { color: #a8987e; }
   #overlay .detail li.norm::before { content: '\2022'; position: absolute; left: 6px; color: #8a7d68; }
   #overlay .detail li em { flex-shrink: 0; display: inline-block; width: 124px; margin-right: 8px; font-style: normal; font-family: 'Cinzel', Georgia, serif; font-size: calc(15px * var(--ts)); letter-spacing: 0.08em; text-transform: uppercase; color: #9a8d78; }
+  #overlay .pick .intro { max-width: 820px; margin: 4px auto 4px; font-size: calc(18px * var(--ts)); line-height: 1.35; color: #d8c9b0; }
   #overlay .detail .note { margin: 12px 0 0; font-size: calc(17px * var(--ts)); font-style: italic; color: #9a8d78; }
   #overlay .nav { display: flex; justify-content: center; gap: 14px; margin-top: 16px; }
   #overlay .nav .begin { margin-top: 0; }
@@ -806,6 +807,7 @@ armL.add(mesh(new THREE.BoxGeometry(0.15, 0.1, 0.15), mLeather, 0, -0.42, 0));  
 armL.add(mesh(new THREE.BoxGeometry(0.12, 0.12, 0.13), mDark, 0, -0.64, 0));     // glove
 
 // Sword arm: pivots at the right shoulder, arm + sword point along local -z
+const IDLE_POSE = { yaw: -1.25, pitch: -0.35, wrist: 0 };     // how the weapon is held at rest
 const swordPivot = new THREE.Group();
 swordPivot.position.set(0.45, 1.4, 0);
 swordPivot.rotation.order = 'YXZ';
@@ -1023,17 +1025,17 @@ const HALO_SIZE = 0.5;
 // The halo each unseen enemy wears: a flat glowing ring over its head, drawn through the fog
 const enemyRingGeo = new THREE.RingGeometry(0.3, 0.47, 28).rotateX(-Math.PI / 2);
 const ringMat = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-const huskRingMat = ringMat(0xb070ff), skitRingMat = ringMat(0xffa040), toadRingMat = ringMat(0x90e040), bloodRingMat = ringMat(0xff3030);
+const huskRingMat = ringMat(0xb070ff), skitRingMat = ringMat(0x30e8ff), toadRingMat = ringMat(0x90e040), bloodRingMat = ringMat(0xff3030);
 
 const huskEyeMat = new THREE.MeshBasicMaterial({ color: 0xeaa8ff, fog: false });
 const huskHaloMat = haloSprite(0xa040e0, 0.28);
-const skitEyeMat = new THREE.MeshBasicMaterial({ color: 0xf0b850, fog: false });
-const skitHaloMat = haloSprite(0xe07a20, 0.28);
+const skitEyeMat = new THREE.MeshBasicMaterial({ color: 0xb8f8ff, fog: false });   // darters (the bugs) are cyan
+const skitHaloMat = haloSprite(0x20c8e8, 0.28);
 const toadEyeMat = new THREE.MeshBasicMaterial({ color: 0xc8f070, fog: false });
 const toadHaloMat = haloSprite(0x70d020, 0.28);
 
 const crystalMat = new THREE.MeshBasicMaterial({ color: 0xb455ff });
-const emberMat = new THREE.MeshBasicMaterial({ color: 0xff7a20 });
+const emberMat = new THREE.MeshBasicMaterial({ color: 0x30e8ff });
 // Blood enemies: red-glowing versions of both types; only these drop healing orbs
 const bloodGlowMat = new THREE.MeshBasicMaterial({ color: 0xff2020 });
 const bloodEyeMat = new THREE.MeshBasicMaterial({ color: 0xf06050, fog: false });
@@ -1123,7 +1125,7 @@ function buildHusk(elite) {
 // Darter: fast, dies in one hit. Spreads its hooks, then pounces.
 const SKITTER = { name: 'skitter', r: 0.42, range: 1.5, windup: 0.2, lungeSpeed: 12, lungeTime: 0.18, recover: 0.25, attack: 'pounce', haloY: 1.0 };
 function buildSkitter(elite) {
-  const mat = bodyMat(0x6a3a1e, elite);
+  const mat = bodyMat(0x1e5a66, elite);
   const gM = elite ? bloodGlowMat : emberMat, eM = elite ? bloodEyeMat : skitEyeMat, hM = elite ? bloodHaloMat : skitHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
@@ -1649,7 +1651,7 @@ function drawShieldMap() {
     if (e.state === 'dying') continue;
     const [x, y] = toMap(e.x, e.z);
     if (Math.hypot(x - C, y - C) > R) continue;
-    const col = !def.colors ? '#ff5a46' : e.elite ? '#ff1a1a' : e.T === SKITTER ? '#ffa040' : e.T === DUSKTOAD ? '#9cff50' : '#c070ff';
+    const col = !def.colors ? '#ff5a46' : e.elite ? '#ff1a1a' : e.T === SKITTER ? '#30e8ff' : e.T === DUSKTOAD ? '#9cff50' : '#c070ff';
     g.fillStyle = col;
     g.beginPath(); g.arc(x, y, S * (def.colors ? 0.03 : 0.025), 0, Math.PI * 2); g.fill();
     if (def.colors && e.elite) { g.strokeStyle = '#ffd0d0'; g.lineWidth = S * 0.008; g.stroke(); }
@@ -1988,7 +1990,7 @@ function weaponIcon(key) {
     `<path d="M30 25 C 55 5, 70 45, 95 25 S 135 8, 154 22" stroke="${red}" stroke-width="5" fill="none" stroke-dasharray="11 3" stroke-linecap="round"/></svg>`;
 }
 function shieldIcon(key) {
-  const map = `<circle cx="0" cy="0" r="3" fill="#f0e2c8"/><circle cx="10" cy="-8" r="2.5" fill="#c070ff"/><circle cx="-9" cy="6" r="2.5" fill="#ffa040"/><line x1="0" y1="0" x2="6" y2="14" stroke="#ffd25a" stroke-width="2" stroke-dasharray="3 2"/>`;
+  const map = `<circle cx="0" cy="0" r="3" fill="#f0e2c8"/><circle cx="10" cy="-8" r="2.5" fill="#c070ff"/><circle cx="-9" cy="6" r="2.5" fill="#30e8ff"/><line x1="0" y1="0" x2="6" y2="14" stroke="#ffd25a" stroke-width="2" stroke-dasharray="3 2"/>`;
   if (key === 'tower') return `<svg viewBox="-40 -40 80 80" width="70" height="70"><rect x="-22" y="-32" width="44" height="64" rx="3" fill="#3a2a22" stroke="#9a7a48" stroke-width="3"/><rect x="-17" y="-27" width="34" height="54" fill="#170b0d"/>${map}</svg>`;
   if (key === 'round') return `<svg viewBox="-40 -40 80 80" width="70" height="70"><circle r="26" fill="#3a2a22" stroke="#9a7a48" stroke-width="3"/><circle r="21" fill="#170b0d"/><circle r="3" fill="#f0e2c8"/><circle cx="8" cy="-7" r="2.5" fill="#ff5a46"/></svg>`;
   return `<svg viewBox="-40 -40 80 80" width="70" height="70"><polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="rgba(150,230,255,0.25)" stroke="#bff4ff" stroke-width="2"/>${map}</svg>`;
@@ -2136,14 +2138,21 @@ const DETAIL = {
       ['Using it', 'A short fuse before it blows', false]] },
   },
 };
-const COMBO_NOTE = 'A combo starts at two kills in a row. Getting hit resets it. Hold F to spend it mending your shield instead.';
 
 // ---- The build screens: difficulty, weapon, shield, combo, then the controls to confirm ----
 const STEPS = [
-  { kind: 'diff', label: 'Difficulty', title: 'Choose your difficulty', list: () => Object.values(DIFFS), get: () => pick.diff, set: v => { pick.diff = v; }, icon: v => diffIcon(v) },
-  { kind: 'weapon', label: 'Weapon', title: 'Choose your weapon', list: () => Object.values(WEAPONS), get: () => pick.weapon, set: v => { pick.weapon = v; }, icon: v => weaponIcon(v.key) },
-  { kind: 'shield', label: 'Shield', title: 'Choose your shield', list: () => Object.values(SHIELDS), get: () => pick.shield, set: v => { pick.shield = v; }, icon: v => shieldIcon(v.key) },
-  { kind: 'combo', label: 'Combo', title: 'Choose your combo power', list: () => Object.values(COMBOS), get: () => pick.combo, set: v => { pick.combo = v; }, icon: v => comboIcon(v.key) },
+  { kind: 'diff', label: 'Difficulty', title: 'Choose your difficulty',
+    intro: 'Difficulty sets how fast, how many, how tough and how fierce the enemies are. It never changes your own gear.',
+    list: () => Object.values(DIFFS), get: () => pick.diff, set: v => { pick.diff = v; }, icon: v => diffIcon(v) },
+  { kind: 'weapon', label: 'Weapon', title: 'Choose your weapon',
+    intro: 'Your weapon is your health bar. Every weapon starts with the same health, and every hit you take breaks off the same share of it. When it is gone, the run is over. Weapons differ in how far they reach, how hard they hit and how they wear down.',
+    list: () => Object.values(WEAPONS), get: () => pick.weapon, set: v => { pick.weapon = v; }, icon: v => weaponIcon(v.key) },
+  { kind: 'shield', label: 'Shield', title: 'Choose your shield',
+    intro: 'Raise your shield to block attacks from the front. Carried on your back, its face is your map: it shows the enemies around you and the way to the flag. Every hit the shield takes clouds the map, until you can no longer read it.',
+    list: () => Object.values(SHIELDS), get: () => pick.shield, set: v => { pick.shield = v; }, icon: v => shieldIcon(v.key) },
+  { kind: 'combo', label: 'Combo', title: 'Choose your combo power',
+    intro: 'Kill enemies one after another without being hit to build a combo (it starts at two kills). Your combo power turns that streak into a ranged attack, or you can spend it mending your shield instead. Getting hit resets it.',
+    list: () => Object.values(COMBOS), get: () => pick.combo, set: v => { pick.combo = v; }, icon: v => comboIcon(v.key) },
 ];
 let selStep = 0;
 function openSelection() {
@@ -2172,8 +2181,7 @@ function detailHTML(st, v) {
   return `<div class="big${st.kind === 'diff' ? '' : ' pvbox'}">${st.icon(v)}</div><h3>${v.name}</h3><p class="tag">${d.tag}</p>` +
     (pros ? `<div class="pc"><b>Pros</b><ul>${pros}</ul></div>` : '') +
     (cons ? `<div class="pc"><b>Cons</b><ul>${cons}</ul></div>` : '') +
-    (norm ? `<div class="pc"><b>Normal</b><ul>${norm}</ul></div>` : '') +
-    (st.kind === 'combo' ? `<p class="note">${COMBO_NOTE}</p>` : '');
+    (norm ? `<div class="pc"><b>Normal</b><ul>${norm}</ul></div>` : '');
 }
 
 // ---- 3D models of the equipment, turning slowly on the build screens ----
@@ -2212,7 +2220,7 @@ function pvMapTexture(def) {
   for (const k of [0.33, 0.66, 1]) { g.beginPath(); g.arc(C, C, R * k, 0, Math.PI * 2); g.stroke(); }
   g.setLineDash([9, 6]); g.strokeStyle = 'rgba(255,215,90,0.9)'; g.lineWidth = 5;
   g.beginPath(); g.moveTo(C, C); g.lineTo(C + R * 0.55, C - R * 0.6); g.stroke(); g.setLineDash([]);
-  const dots = [[-0.5, -0.3, '#ffa040'], [0.3, 0.45, '#9cff50'], [-0.25, 0.55, '#c070ff'], [0.6, 0.1, '#ffa040'], [-0.65, 0.2, '#ff1a1a']];
+  const dots = [[-0.5, -0.3, '#30e8ff'], [0.3, 0.45, '#9cff50'], [-0.25, 0.55, '#c070ff'], [0.6, 0.1, '#30e8ff'], [-0.65, 0.2, '#ff1a1a']];
   for (const [x, y, col] of dots) { g.fillStyle = def.colors ? col : '#ff5a46'; g.beginPath(); g.arc(C + x * R, C + y * R, S * 0.03, 0, Math.PI * 2); g.fill(); }
   g.fillStyle = '#f0e2c8';
   g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 11, C + 10); g.lineTo(C - 11, C + 10); g.fill();
@@ -2282,6 +2290,7 @@ function pvBuild(kind, v) {
   const box = new THREE.Box3().setFromObject(holder), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
   holder.position.sub(mid);
   pivot.scale.setScalar(Math.min(4.6 / Math.max(size.x, 0.01), 2.3 / Math.max(size.y, 0.01)));
+  if (pivot.userData.bomb) { holder.position.set(0, -0.3, 0); pivot.scale.setScalar(1.35); }   // the number, with room around it for its lightning
   return pivot;
 }
 // Put the model of `v` into the card's picture box (the drawing stays if WebGL can't start)
@@ -2302,7 +2311,7 @@ function pvShow(box, kind, v) {
 function pvRender(dt) {
   if (!pv.cur || !pv.renderer.domElement.isConnected) return;
   pv.t += dt;
-  if (pv.cur.userData.bomb) energizeBomb(pv.cur.userData.bomb, 12, false);   // the number seethes in place
+  if (pv.cur.userData.bomb) energizeBomb(pv.cur.userData.bomb, 12);   // lightning crackles off the number
   else pv.cur.rotation.y = Math.sin(pv.t * 0.7) * 0.6;
   pv.renderer.render(pv.scene, pv.cam);
 }
@@ -2329,7 +2338,7 @@ function showSelection() {
     `<span class="oi">${st.icon(v)}</span><span class="ot"><b>${v.name}</b><span>${DETAIL[st.kind][v.key].tag}</span></span></button>`).join('');
   const next = selStep + 1 < STEPS.length ? `Next: ${STEPS[selStep + 1].label} &rsaquo;` : 'Review build &rsaquo;';
   const html = `<div class="pick build">` + buildBar() +
-    `<h2>${st.title}</h2>` +
+    `<h2>${st.title}</h2><p class="intro">${st.intro}</p>` +
     `<div class="selmain"><div class="opts">${opts}</div><div class="detail ${st.kind}">${detailHTML(st, cur)}</div></div>` +
     `<div class="nav">${selStep > 0 ? '<button type="button" class="back">&lsaquo; Back</button>' : ''}<button type="button" class="begin next">${next}</button></div>` +
     (st.kind === 'weapon' ? `<div class="secret" hidden><b>Hidden settings</b><label>Glass shield rebuild time <input type="number" min="0.5" max="60" step="0.5" value="${settings.glassRebuild}"> seconds</label><button class="save" type="button">Save</button></div>` : '') +
@@ -2709,16 +2718,28 @@ function throwBolt() {
 const BOMB_R0 = 2.5, BOMB_PER = 0.9, BOMB_MAX = 16;
 const BOMB_GRAB = 0.14, BOMB_FLIGHT = 0.5, BOMB_FUSE = 0.65, BOMB_THROW = 4.5, BOMB_ARM = 0.42;
 const bombRadius = n => Math.min(BOMB_MAX, BOMB_R0 + n * BOMB_PER);
-const _bombW = new THREE.Vector3();
 const bombScale = n => 0.8 + Math.min(1.4, n * 0.07);
-// The Combo Bomb is nothing but its number: it hovers over your head, and the bigger the streak,
-// the more it seethes with power: it trembles, throbs faster, glows brighter, heats from gold
-// through red to white-hot and throws off sparks. Throw it and the number itself flies.
+// The Combo Bomb is nothing but its number, hovering over your head. The bigger the streak, the
+// more lightning it throws off: more arcs, longer, forking further and flickering harder, and
+// the number itself heats from gold through red to white-hot. Throw it and the number flies.
+const BOMB_ARCS = 10, ARC_PTS = 9;
+const arcCoreMat = new THREE.LineBasicMaterial({ color: 0xfff6d0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false });
+const arcGlowMat = new THREE.LineBasicMaterial({ color: 0xffc830, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false });
 function makeBomb() {
   const g = new THREE.Group();
-  const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xff9030, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
-  aura.renderOrder = 9;
-  g.add(aura);
+  const arcs = [];
+  for (let i = 0; i < BOMB_ARCS; i++) {
+    // each arc is a bright core line with a yellow line beside it, so it reads as a thick bolt
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_PTS * 3), 3));
+    const core = new THREE.Line(geo, arcCoreMat), glow = new THREE.Line(geo, arcGlowMat);
+    glow.position.set(0.012, -0.012, 0);
+    core.renderOrder = glow.renderOrder = 9;
+    core.frustumCulled = glow.frustumCulled = false;
+    core.visible = glow.visible = false;
+    g.add(core, glow);
+    arcs.push({ geo, core, glow });
+  }
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 160;
   const tex = new THREE.CanvasTexture(canvas);
@@ -2726,7 +2747,7 @@ function makeBomb() {
   num.renderOrder = 10;
   num.scale.set(1, 0.625, 1);
   g.add(num);
-  return { g, aura, num, canvas, tex, shown: -1 };
+  return { g, arcs, num, canvas, tex, shown: -1 };
 }
 const bombPower = n => Math.min(1, n / 15);           // 0 = a small streak, 1 = fifteen kills or more
 function paintBombNumber(b, n) {
@@ -2737,35 +2758,39 @@ function paintBombNumber(b, n) {
   g.font = '900 108px Cinzel, Georgia, serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   // gold, heating to red, then to white-hot at full power
-  const r = 255, gg = e < 0.7 ? 220 - 170 * (e / 0.7) : 50 + 205 * ((e - 0.7) / 0.3), bb = e < 0.7 ? 70 - 50 * (e / 0.7) : 20 + 200 * ((e - 0.7) / 0.3);
-  g.shadowColor = `rgba(255,${Math.round(120 - 80 * e)},20,0.95)`;
-  g.shadowBlur = 8 + e * 34;
+  const gg = e < 0.7 ? 220 - 170 * (e / 0.7) : 50 + 205 * ((e - 0.7) / 0.3), bb = e < 0.7 ? 70 - 50 * (e / 0.7) : 20 + 200 * ((e - 0.7) / 0.3);
   g.lineWidth = 10; g.strokeStyle = 'rgba(40,6,0,0.9)';
   g.strokeText(String(n), 128, 86);
-  g.fillStyle = `rgb(${r},${Math.round(gg)},${Math.round(bb)})`;
-  g.fillText(String(n), 128, 86);
-  g.shadowBlur = 0;
+  g.fillStyle = `rgb(255,${Math.round(gg)},${Math.round(bb)})`;
   g.fillText(String(n), 128, 86);
   b.tex.needsUpdate = true;
-  b.aura.material.color.setRGB(1, 0.6 - e * 0.35, 0.2 - e * 0.1);
 }
-// the restless, crackling life of the number; `sparks` throws real sparks into the world
-function energizeBomb(b, n, sparks, extra = 0) {
+// Lightning crackling out of the number: redrawn every frame, so it flickers and jumps around
+const _arcD = new THREE.Vector3(), _arcS = new THREE.Vector3(), _arcU = new THREE.Vector3(), _arcP = new THREE.Vector3();
+function energizeBomb(b, n, extra = 0) {
   const e = Math.min(1, bombPower(n) + extra);
-  const beat = Math.sin(t * (5 + e * 22));
-  const pulse = 1 + beat * (0.03 + e * 0.1);
-  b.num.scale.set(pulse, 0.625 * pulse, 1);
-  const jit = 0.01 + e * 0.11;                          // trembling with power
-  b.num.position.set((Math.random() - 0.5) * jit, (Math.random() - 0.5) * jit, 0);
-  b.num.material.rotation = (Math.random() - 0.5) * e * 0.22;
-  b.aura.scale.setScalar((0.9 + e * 1.6) * (1 + beat * 0.12 * (0.3 + e)));
-  b.aura.material.opacity = clamp(0.2 + e * 0.5 + beat * 0.1 * e, 0, 1);
-  if (sparks && Math.random() < 0.04 + e * 0.55) {
-    const w = b.g.getWorldPosition(_bombW);
-    burst(w.x, w.y, w.z, e > 0.7 ? 0xfff0c0 : 0xffb030, 1 + Math.round(e * 2), 2 + e * 4);
-  }
+  const live = 1 + Math.round(e * (BOMB_ARCS - 1));     // a lone spark of an arc at first, ten at full power
+  b.arcs.forEach((a, i) => {
+    const on = i < live && Math.random() < 0.45 + e * 0.5;
+    a.core.visible = a.glow.visible = on;
+    if (!on) return;
+    // out from the number's edge in a random direction, mostly sideways and up
+    _arcD.set(Math.random() - 0.5, Math.random() * 0.9 - 0.25, (Math.random() - 0.5) * 0.6).normalize();
+    _arcS.set(-_arcD.y, _arcD.x, 0).normalize();
+    _arcU.crossVectors(_arcD, _arcS);
+    const len = 0.25 + e * 0.6 + Math.random() * (0.15 + e * 0.3), zig = 0.05 + e * 0.08;
+    const pos = a.geo.attributes.position;
+    for (let k = 0; k < ARC_PTS; k++) {
+      const f = k / (ARC_PTS - 1), side = k === 0 ? 0 : (Math.random() - 0.5) * 2 * zig * (0.4 + f);
+      _arcP.copy(_arcD).multiplyScalar(0.3 + len * f).addScaledVector(_arcS, side).addScaledVector(_arcU, (Math.random() - 0.5) * zig);
+      pos.setXYZ(k, _arcP.x, _arcP.y * 0.8, _arcP.z);
+    }
+    pos.needsUpdate = true;
+  });
+  arcCoreMat.opacity = 0.7 + Math.random() * 0.3;
+  arcGlowMat.opacity = 0.35 + e * 0.4;
 }
-function freeBomb(b) { scene.remove(b.g); b.aura.material.dispose(); b.num.material.dispose(); b.tex.dispose(); }
+function freeBomb(b) { scene.remove(b.g); b.arcs.forEach(a => a.geo.dispose()); b.num.material.dispose(); b.tex.dispose(); }
 // the bomb you carry (only shown with the Combo Bomb, once you have a streak)
 const heldBomb = makeBomb();
 heldBomb.g.visible = false;
@@ -2794,7 +2819,7 @@ function updateThrownBomb(dt) {
   if (!b) return;
   const p = player;
   b.t += dt;
-  energizeBomb(b, b.n, true, b.phase === 'fuse' ? b.t / BOMB_FUSE : 0);   // it only gets wilder as the fuse burns
+  energizeBomb(b, b.n, b.phase === 'fuse' ? b.t / BOMB_FUSE : 0);   // it only gets wilder as the fuse burns
   if (b.phase === 'grab') {
     // the hand closes on it overhead: it rides up with the arm, then leaves
     b.g.position.set(p.x, p.y + 2.5 + bombScale(b.n) * 0.3, p.z);
@@ -2815,7 +2840,6 @@ function updateThrownBomb(dt) {
   } else {
     // fuse burning down: the number throbs and flashes faster and faster
     const k = b.t / BOMB_FUSE, beat = Math.sin(b.t * (14 + k * 40)) > 0;
-    if (beat) b.aura.material.opacity = 1;
     b.g.scale.setScalar(bombScale(b.n) * (1 + k * 0.25 + (beat ? 0.05 : 0)));
     b.ring.material.opacity = 0.2 + k * 0.4 + (beat ? 0.1 : 0);
     if (b.t >= BOMB_FUSE) { explodeBomb(b); scene.remove(b.ring); b.ring.material.dispose(); freeBomb(b); thrown = null; }
@@ -2854,7 +2878,7 @@ function updateComboCounter(dt) {
   const s = bombScale(combo);
   h.g.scale.setScalar(s);
   h.g.position.set(p.x, p.y + 2.5 + s * 0.3 + Math.sin(t * 2.5) * 0.05, p.z);
-  energizeBomb(h, combo, true);
+  energizeBomb(h, combo);
 }
 function segDist3(c, a, b) {
   const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, l2 = abx * abx + aby * aby + abz * abz;
@@ -3350,13 +3374,13 @@ function update(dt) {
     p.bladeYaw = lerp(p.bladeYaw, 0, Math.min(1, dt * 20));
     p.bladePitch = k < up ? lerp(-1.1, 2.6, easeOut(k / up)) : lerp(2.6, 0.1, easeOut((k - up) / (1 - up)));
   } else {
-    // Relaxed idle: arm hangs low at the side, wrist cocked so the blade angles
-    // forward and down with the tip near the ground; it sways a little as you walk
-    p.bladeYaw = lerp(p.bladeYaw, -0.22, Math.min(1, dt * 10));
-    p.bladePitch = lerp(p.bladePitch, -1.1 + Math.sin(p.walkPhase) * 0.12 * p.moveAmt, Math.min(1, dt * 8));
+    // Relaxed idle: the weapon is held out to the right of the body, angled outwards and
+    // down, so from the camera behind you the whole of it is in plain view; it sways as you walk
+    p.bladeYaw = lerp(p.bladeYaw, IDLE_POSE.yaw, Math.min(1, dt * 10));
+    p.bladePitch = lerp(p.bladePitch, IDLE_POSE.pitch + Math.sin(p.walkPhase) * 0.12 * p.moveAmt, Math.min(1, dt * 8));
   }
   // Wrist joint: bent in the idle pose, straight for every attack
-  const wristTarget = !p.swinging && !p.heavy && !p.aiming && !p.bombThrowT ? 0.75 : 0;
+  const wristTarget = !p.swinging && !p.heavy && !p.aiming && !p.bombThrowT ? IDLE_POSE.wrist : 0;
   updateBolts(dt);
   updateThrownBomb(dt);
   p.wristPitch = lerp(p.wristPitch || 0, wristTarget, Math.min(1, dt * (wristTarget ? 8 : 40)));
@@ -3466,7 +3490,7 @@ function updateEnemies(dt) {
     if (!e.dead) return true;
     dropEnemy(e);
     e.mat.dispose();
-    const c = e.elite ? 0xff2a2a : e.T === SKITTER ? 0xffa040 : e.T === DUSKTOAD ? 0x8aff30 : 0xb07cff;
+    const c = e.elite ? 0xff2a2a : e.T === SKITTER ? 0x30e8ff : e.T === DUSKTOAD ? 0x8aff30 : 0xb07cff;
     burst(e.x, 0.8, e.z, c, 22, 6);
     burst(e.x, 0.8, e.z, 0xd8cfc0, 6, 5, shardGeo);
     if (e.elite) spawnOrbs(e.x, 1.0, e.z);
@@ -3764,7 +3788,7 @@ function render() {
     const seen = e.state === 'windup' || e.state === 'lunge' || e.state === 'recover' || e.state === 'dying' || e.hurtT > 0 || e.flash > 0;
     const was = e.reveal;
     e.reveal = clamp(e.reveal + (seen ? frameDt * 9 : -frameDt * 2.2), 0, 1);
-    if (was < 0.02 && e.reveal >= 0.02 && e.g.visible) burst(e.x, e.T.haloY * 0.6, e.z, e.elite ? 0xff3030 : e.T === HUSK ? 0xb070ff : e.T === SKITTER ? 0xffa040 : 0x90e040, 10, 2.5);
+    if (was < 0.02 && e.reveal >= 0.02 && e.g.visible) burst(e.x, e.T.haloY * 0.6, e.z, e.elite ? 0xff3030 : e.T === HUSK ? 0xb070ff : e.T === SKITTER ? 0x30e8ff : 0x90e040, 10, 2.5);
     const rv = e.reveal;
     e.rig.visible = rv > 0.01;
     e.rig.scale.multiplyScalar(0.7 + 0.3 * easeOut(rv));
