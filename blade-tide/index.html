@@ -8,49 +8,50 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@500;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
 <style>
+  :root { --ts: 1; }
   html, body { margin: 0; height: 100%; background: #0b0c12; overflow: hidden; font-family: 'IM Fell English', Georgia, 'Times New Roman', serif; color: #e8e6df; user-select: none; }
   canvas { display: block; }
   #hud { position: fixed; inset: 0; pointer-events: none; }
-  #wave { position: absolute; right: 20px; top: 18px; font-family: 'Cinzel', Georgia, serif; font-size: 19px; font-weight: 700; letter-spacing: 0.08em; color: #d8c9b0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
-  #mend { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); font-family: 'Cinzel', Georgia, serif; font-size: 17px; letter-spacing: 0.06em; color: #e8d8b0; text-shadow: 0 1px 6px rgba(0,0,0,0.95); opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; }
+  #wave { position: absolute; right: 20px; top: 18px; font-family: 'Cinzel', Georgia, serif; font-size: calc(19px * var(--ts)); font-weight: 700; letter-spacing: 0.08em; color: #d8c9b0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+  #mend { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); font-family: 'Cinzel', Georgia, serif; font-size: calc(17px * var(--ts)); letter-spacing: 0.06em; color: #e8d8b0; text-shadow: 0 1px 6px rgba(0,0,0,0.95); opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; }
   #mend b { display: inline-block; padding: 1px 7px; border: 1px solid rgba(255,210,58,0.6); border-radius: 3px; margin-right: 6px; color: #ffd23a; }
   #mend i { display: block; height: 3px; margin: 6px auto 0; width: 0; background: #ffd23a; box-shadow: 0 0 8px #ffb030; }
   #banner { position: absolute; left: 0; right: 0; top: 22%; text-align: center; opacity: 0; }
-  #bt { font-family: 'Cinzel Decorative', Georgia, serif; font-size: clamp(28px, 6vw, 48px); font-weight: 900; letter-spacing: 0.06em; color: #e8d8c0; text-shadow: 0 0 18px rgba(160,0,0,0.8), 0 2px 10px rgba(0,0,0,0.9); }
+  #bt { font-family: 'Cinzel Decorative', Georgia, serif; font-size: calc(clamp(28px, 6vw, 48px) * var(--ts)); font-weight: 900; letter-spacing: 0.06em; color: #e8d8c0; text-shadow: 0 0 18px rgba(160,0,0,0.8), 0 2px 10px rgba(0,0,0,0.9); }
   #vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(10,0,2,0.42) 100%); }
   #hurt { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 45%, rgba(255,0,0,0.55) 100%); opacity: 0; }
   #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(8,8,12,0.62); padding: 16px; box-sizing: border-box; }
-  #overlay h1 { margin: 0 0 14px; font-family: 'Cinzel Decorative', Georgia, serif; font-size: clamp(36px, 8vw, 68px); font-weight: 900; letter-spacing: 0.04em; color: #d81e1e; text-shadow: 0 0 26px #a00000, 0 3px 0 #2a0000; }
-  #overlay p { margin: 6px auto; font-size: 22px; color: #d8c9b0; max-width: 640px; }
+  #overlay h1 { margin: 0 0 14px; font-family: 'Cinzel Decorative', Georgia, serif; font-size: calc(clamp(36px, 8vw, 68px) * var(--ts)); font-weight: 900; letter-spacing: 0.04em; color: #d81e1e; text-shadow: 0 0 26px #a00000, 0 3px 0 #2a0000; }
+  #overlay p { margin: 6px auto; font-size: calc(22px * var(--ts)); color: #d8c9b0; max-width: 640px; }
   #overlay .controls { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
   #overlay .crow { display: flex; align-items: center; gap: 16px; }
-  #overlay .ckeys { width: 130px; display: flex; justify-content: flex-end; flex-shrink: 0; }
-  #overlay .clbl { text-align: left; font-style: italic; color: #b8a890; font-size: 19px; line-height: 1.3; max-width: 470px; }
-  #overlay .clbl .sub { font-size: 17px; color: #8a7d68; }
-  #overlay .wasd { display: grid; grid-template-columns: repeat(3, 28px); gap: 4px; }
+  #overlay .ckeys { width: calc(130px * var(--ts)); display: flex; justify-content: flex-end; flex-shrink: 0; }
+  #overlay .clbl { text-align: left; font-style: italic; color: #b8a890; font-size: calc(19px * var(--ts)); line-height: 1.3; max-width: 470px; }
+  #overlay .clbl .sub { font-size: calc(17px * var(--ts)); color: #8a7d68; }
+  #overlay .wasd { display: grid; grid-template-columns: repeat(3, calc(28px * var(--ts))); gap: 4px; }
   #overlay .wasd .w { grid-column: 2; grid-row: 1; }
   #overlay .wasd kbd:not(.w) { grid-row: 2; }
-  #overlay kbd { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 16px; color: #e8d8c0; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #8a7a62; border-bottom-width: 3px; border-radius: 5px; background: linear-gradient(#2c2228, #17111a); box-shadow: 0 2px 6px rgba(0,0,0,0.6); }
-  #overlay kbd.wide { min-width: 112px; }
+  #overlay kbd { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: calc(16px * var(--ts)); color: #e8d8c0; min-width: calc(28px * var(--ts)); height: calc(28px * var(--ts)); padding: 0 6px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #8a7a62; border-bottom-width: 3px; border-radius: 5px; background: linear-gradient(#2c2228, #17111a); box-shadow: 0 2px 6px rgba(0,0,0,0.6); }
+  #overlay kbd.wide { min-width: calc(112px * var(--ts)); }
   #overlay .go { margin-top: 26px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.12em; color: #f0e2c8; }
   /* Round screen: pick a weapon and a shield */
   #overlay.interactive { pointer-events: auto; }
   #overlay .pick, #overlay .death { width: 100%; max-width: 1120px; max-height: 100%; overflow-y: auto; padding: 8px; box-sizing: border-box; }
-  #overlay h2 { margin: 0 0 4px; font-family: 'Cinzel Decorative', Georgia, serif; font-size: clamp(28px, 5vw, 46px); font-weight: 900; color: #d81e1e; text-shadow: 0 0 22px #a00000; }
+  #overlay h2 { margin: 0 0 4px; font-family: 'Cinzel Decorative', Georgia, serif; font-size: calc(clamp(28px, 5vw, 46px) * var(--ts)); font-weight: 900; color: #d81e1e; text-shadow: 0 0 22px #a00000; }
   #overlay .hint { margin: 0 auto 6px; font-style: italic; color: #b8a890; }
-  #overlay .plabel { margin: 14px 0 8px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.18em; font-size: 17px; color: #9a8d78; text-transform: uppercase; }
+  #overlay .plabel { margin: 14px 0 8px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.18em; font-size: calc(17px * var(--ts)); color: #9a8d78; text-transform: uppercase; }
   #overlay .prow { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
   #overlay .card { width: 230px; padding: 9px 14px; box-sizing: border-box; text-align: left; cursor: pointer; border: 1px solid #4a3a30; border-radius: 8px; background: rgba(20, 12, 14, 0.88); transition: border-color 0.15s, box-shadow 0.15s; }
   #overlay .card:hover { border-color: #9a7a48; }
   #overlay .card.sel { border-color: #d81e1e; box-shadow: 0 0 18px rgba(216, 30, 30, 0.45); background: rgba(44, 10, 14, 0.92); }
   #overlay .prow.diff .card { width: 175px; padding: 8px 12px; }
   #overlay .prow.diff .card .icon { height: 36px; }
-  #overlay .prow.diff .card h3 { margin: 2px 0 4px; font-size: 18px; }
-  #overlay .prow.diff .card ul { font-size: 16px; }
+  #overlay .prow.diff .card h3 { margin: 2px 0 4px; font-size: calc(18px * var(--ts)); }
+  #overlay .prow.diff .card ul { font-size: calc(16px * var(--ts)); }
   #overlay .card .icon { height: 54px; display: flex; align-items: center; justify-content: center; }
-  #overlay .card h3 { margin: 6px 0 6px; font-family: 'Cinzel', Georgia, serif; font-size: 20px; color: #f0e2c8; }
-  #overlay .card ul { margin: 0; padding-left: 18px; font-size: 18px; line-height: 1.3; color: #b8a890; }
-  #overlay .begin { margin-top: 20px; padding: 10px 30px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 21px; letter-spacing: 0.12em; color: #f0e2c8; background: linear-gradient(#5a1018, #2a0608); border: 1px solid #d81e1e; border-radius: 6px; }
+  #overlay .card h3 { margin: 6px 0 6px; font-family: 'Cinzel', Georgia, serif; font-size: calc(20px * var(--ts)); color: #f0e2c8; }
+  #overlay .card ul { margin: 0; padding-left: 18px; font-size: calc(18px * var(--ts)); line-height: 1.3; color: #b8a890; }
+  #overlay .begin { margin-top: 20px; padding: 10px 30px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: calc(21px * var(--ts)); letter-spacing: 0.12em; color: #f0e2c8; background: linear-gradient(#5a1018, #2a0608); border: 1px solid #d81e1e; border-radius: 6px; }
   #overlay .begin:hover { box-shadow: 0 0 16px rgba(216, 30, 30, 0.6); }
   #overlay .secret { margin: 16px auto 0; padding: 12px 16px; max-width: 460px; border: 1px dashed #9a7a48; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #d8c9b0; display: flex; flex-direction: column; gap: 8px; align-items: center; }
   #overlay .secret[hidden] { display: none; }
@@ -58,25 +59,25 @@
   #overlay .secret button { padding: 4px 16px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; background: #3a1418; border: 1px solid #9a7a48; border-radius: 4px; }
   /* Death screen: everything that was tracked */
   #overlay .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 32px; max-width: 680px; margin: 6px auto 10px; text-align: left; }
-  #overlay .stats div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 20px; color: #b8a890; }
+  #overlay .stats div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: calc(20px * var(--ts)); color: #b8a890; }
   #overlay .stats b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; white-space: nowrap; }
-  #overlay .logged { font-size: 18px; font-style: italic; color: #9a8d78; }
-  #overlay .loglink { display: inline-block; margin-top: 4px; padding: 8px 18px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 18px; letter-spacing: 0.06em; color: #f0e2c8; text-decoration: none; border: 1px solid #9a7a48; border-radius: 6px; background: rgba(44, 20, 14, 0.9); }
+  #overlay .logged { font-size: calc(18px * var(--ts)); font-style: italic; color: #9a8d78; }
+  #overlay .loglink { display: inline-block; margin-top: 4px; padding: 8px 18px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: calc(18px * var(--ts)); letter-spacing: 0.06em; color: #f0e2c8; text-decoration: none; border: 1px solid #9a7a48; border-radius: 6px; background: rgba(44, 20, 14, 0.9); }
   #overlay .endnav { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 10px; }
-  #overlay .endnav .begin { margin-top: 0; padding: 12px 40px; font-size: 23px; }
+  #overlay .endnav .begin { margin-top: 0; padding: 12px 40px; font-size: calc(23px * var(--ts)); }
   #overlay .endnav .loglink { margin-top: 0; font-weight: 400; color: #c8b8a0; background: rgba(20, 12, 14, 0.85); border-color: #6a5a48; }
-  #overlay .keys { margin-top: 10px; font-size: 17px; font-style: italic; color: #8a7d68; }
+  #overlay .keys { margin-top: 10px; font-size: calc(17px * var(--ts)); font-style: italic; color: #8a7d68; }
   #overlay .loglink:hover { border-color: #d81e1e; box-shadow: 0 0 14px rgba(216, 30, 30, 0.45); }
-  #overlay table { margin: 8px auto; border-collapse: collapse; font-size: 18px; color: #d8c9b0; }
-  #overlay th { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 16px; letter-spacing: 0.06em; color: #9a8d78; }
+  #overlay table { margin: 8px auto; border-collapse: collapse; font-size: calc(18px * var(--ts)); color: #d8c9b0; }
+  #overlay th { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: calc(16px * var(--ts)); letter-spacing: 0.06em; color: #9a8d78; }
   #overlay th, #overlay td { padding: 5px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
   /* Build screens: one choice per screen, options on the left, full detail on the right */
   #overlay .pick.build { max-width: 1040px; }
   #overlay .buildbar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 0 auto 14px; }
-  #overlay .buildbar .arrow { color: #6a5a48; font-size: 23px; }
+  #overlay .buildbar .arrow { color: #6a5a48; font-size: calc(23px * var(--ts)); }
   #overlay .chip { display: flex; flex-direction: column; align-items: flex-start; min-width: 120px; padding: 5px 12px; cursor: pointer; border: 1px solid #4a3a30; border-radius: 6px; background: rgba(20, 12, 14, 0.8); font: inherit; text-align: left; }
-  #overlay .chip .cn { font-family: 'Cinzel', Georgia, serif; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; color: #8a7d68; }
-  #overlay .chip .cv { font-family: 'Cinzel', Georgia, serif; font-size: 17px; font-weight: 700; color: #f0e2c8; }
+  #overlay .chip .cn { font-family: 'Cinzel', Georgia, serif; font-size: calc(14px * var(--ts)); letter-spacing: 0.12em; text-transform: uppercase; color: #8a7d68; }
+  #overlay .chip .cv { font-family: 'Cinzel', Georgia, serif; font-size: calc(17px * var(--ts)); font-weight: 700; color: #f0e2c8; }
   #overlay .chip.done { border-color: #9a7a48; }
   #overlay .chip.done .cv::before { content: '\2713  '; color: #ffd25a; }
   #overlay .chip.cur { border-color: #d81e1e; box-shadow: 0 0 12px rgba(216, 30, 30, 0.45); background: rgba(44, 10, 14, 0.92); cursor: default; }
@@ -89,23 +90,23 @@
   #overlay .opt .oi { width: 120px; height: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
   #overlay .opt .oi svg { max-width: 120px; max-height: 52px; }
   #overlay .opt .ot { display: flex; flex-direction: column; }
-  #overlay .opt .ot b { font-family: 'Cinzel', Georgia, serif; font-size: 20px; color: #f0e2c8; }
-  #overlay .opt .ot span { font-size: 17px; font-style: italic; color: #a8987e; }
+  #overlay .opt .ot b { font-family: 'Cinzel', Georgia, serif; font-size: calc(20px * var(--ts)); color: #f0e2c8; }
+  #overlay .opt .ot span { font-size: calc(17px * var(--ts)); font-style: italic; color: #a8987e; }
   #overlay .opt.lvl4 .ot b { color: #ff5040; text-shadow: 0 0 10px rgba(255, 40, 20, 0.6); }
   #overlay .opt.lvl3 .ot b { color: #ff9a80; }
-  #overlay .detail { padding: 14px 20px; border: 1px solid #6a4a38; border-radius: 10px; background: rgba(14, 8, 10, 0.92); }
+  #overlay .detail { box-sizing: border-box; padding: 14px 20px; border: 1px solid #6a4a38; border-radius: 10px; background: rgba(14, 8, 10, 0.92); }
   #overlay .detail .big { height: 150px; display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
   #overlay .detail.diff .big svg, #overlay .detail.shield .big svg { width: 150px; height: 150px; }
   #overlay .opt .oi .skulls svg { width: 52px; height: 52px; }
   #overlay .tile .ti .skulls svg { width: 50px; height: 50px; }
   #overlay .detail.weapon .big svg, #overlay .detail.combo .big svg { width: 100%; height: auto; max-height: 150px; }
-  #overlay .detail h3 { margin: 2px 0; font-family: 'Cinzel Decorative', Georgia, serif; font-size: 28px; color: #f0e2c8; }
-  #overlay .detail .tag { margin: 0 0 6px; font-style: italic; color: #d8a870; font-size: 19px; }
-  #overlay .detail .blurb { margin: 0 0 10px; font-size: 19px; color: #c8b8a0; }
+  #overlay .detail h3 { margin: 2px 0; font-family: 'Cinzel Decorative', Georgia, serif; font-size: calc(28px * var(--ts)); color: #f0e2c8; }
+  #overlay .detail .tag { margin: 0 0 6px; font-style: italic; color: #d8a870; font-size: calc(19px * var(--ts)); }
+  #overlay .detail .blurb { margin: 0 0 10px; font-size: calc(19px * var(--ts)); color: #c8b8a0; }
   #overlay .detail .pc { margin-top: 8px; }
-  #overlay .detail .pc b { font-family: 'Cinzel', Georgia, serif; font-size: 16px; letter-spacing: 0.16em; text-transform: uppercase; color: #9a8d78; }
+  #overlay .detail .pc b { font-family: 'Cinzel', Georgia, serif; font-size: calc(16px * var(--ts)); letter-spacing: 0.16em; text-transform: uppercase; color: #9a8d78; }
   #overlay .detail ul { margin: 4px 0 0; padding: 0; list-style: none; }
-  #overlay .detail li { position: relative; padding: 3px 0 3px 24px; font-size: 18px; color: #d8c9b0; }
+  #overlay .detail li { position: relative; padding: 3px 0 3px 24px; font-size: calc(18px * var(--ts)); color: #d8c9b0; }
   #overlay .detail li.pro::before { content: '+'; position: absolute; left: 4px; font-weight: 700; color: #8ad060; }
   #overlay .detail li.con::before { content: '\2212'; position: absolute; left: 4px; font-weight: 700; color: #ff5a46; }
   #overlay .detail .big.pvbox { height: 200px; margin: -4px 0 6px; border-radius: 8px; background: radial-gradient(ellipse at center, rgba(90, 30, 30, 0.35) 0%, rgba(0, 0, 0, 0) 70%); }
@@ -113,28 +114,34 @@
   #overlay .detail .pc li { display: flex; align-items: baseline; }
   #overlay .detail li.norm { color: #a8987e; }
   #overlay .detail li.norm::before { content: '\2022'; position: absolute; left: 6px; color: #8a7d68; }
-  #overlay .detail li em { flex-shrink: 0; display: inline-block; width: 124px; margin-right: 8px; font-style: normal; font-family: 'Cinzel', Georgia, serif; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: #9a8d78; }
-  #overlay .detail .note { margin: 12px 0 0; font-size: 17px; font-style: italic; color: #9a8d78; }
+  #overlay .detail li em { flex-shrink: 0; display: inline-block; width: 124px; margin-right: 8px; font-style: normal; font-family: 'Cinzel', Georgia, serif; font-size: calc(15px * var(--ts)); letter-spacing: 0.08em; text-transform: uppercase; color: #9a8d78; }
+  #overlay .detail .note { margin: 12px 0 0; font-size: calc(17px * var(--ts)); font-style: italic; color: #9a8d78; }
   #overlay .nav { display: flex; justify-content: center; gap: 14px; margin-top: 16px; }
   #overlay .nav .begin { margin-top: 0; }
-  #overlay .nav .back { padding: 10px 22px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-size: 19px; color: #d8c9b0; background: rgba(20, 12, 14, 0.9); border: 1px solid #6a5a48; border-radius: 6px; }
+  #overlay .nav .back { padding: 10px 22px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-size: calc(19px * var(--ts)); color: #d8c9b0; background: rgba(20, 12, 14, 0.9); border: 1px solid #6a5a48; border-radius: 6px; }
   #overlay .nav .back:hover { border-color: #9a7a48; }
   #overlay .tiles { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 4px; }
   #overlay .tile { width: 180px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; cursor: pointer; border: 1px solid #6a4a38; border-radius: 8px; background: rgba(20, 12, 14, 0.9); font: inherit; color: inherit; }
   #overlay .tile:hover { border-color: #d81e1e; }
-  #overlay .tile .tk { font-family: 'Cinzel', Georgia, serif; font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a7d68; }
+  #overlay .tile .tk { font-family: 'Cinzel', Georgia, serif; font-size: calc(14px * var(--ts)); letter-spacing: 0.14em; text-transform: uppercase; color: #8a7d68; }
   #overlay .tile .ti { height: 54px; display: flex; align-items: center; }
   #overlay .tile .ti svg { max-width: 150px; max-height: 54px; }
-  #overlay .tile b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; font-size: 18px; }
-  #overlay .tile .tc { font-size: 15px; font-style: italic; color: #8a7d68; }
+  #overlay .tile b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; font-size: calc(18px * var(--ts)); }
+  #overlay .tile .tc { font-size: calc(15px * var(--ts)); font-style: italic; color: #8a7d68; }
   #overlay .confirm .controls { width: fit-content; margin: 6px auto 0; }
   @media (max-width: 760px) { #overlay .selmain { grid-template-columns: 1fr; } }
   @media (max-width: 640px) { #overlay .stats { grid-template-columns: 1fr; } #overlay .card { width: 100%; } }
+  /* Text size: A- / A+ in the corner of every menu screen */
+  #textsize { position: absolute; left: 14px; bottom: 14px; display: none; align-items: center; gap: 6px; pointer-events: auto; z-index: 5; font-family: 'Cinzel', Georgia, serif; font-size: calc(14px * var(--ts)); color: #9a8d78; }
+  #textsize button { min-width: 40px; padding: 4px 10px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: calc(15px * var(--ts)); color: #f0e2c8; background: rgba(20, 12, 14, 0.9); border: 1px solid #6a5a48; border-radius: 6px; }
+  #textsize button:hover:not(:disabled) { border-color: #d81e1e; }
+  #textsize button:disabled { opacity: 0.35; cursor: default; }
 </style>
 </head>
 <body>
 <div id="hud">
   <div id="wave"></div>
+  <div id="textsize"><span>Text size</span><button type="button" data-d="-1" aria-label="Smaller text">A&minus;</button><button type="button" data-d="1" aria-label="Larger text">A+</button></div>
   <div id="mend"><b>F</b> <span></span><i></i></div>
   <div id="banner"><div id="bt"></div></div>
   <div id="vig"></div>
@@ -1213,8 +1220,25 @@ const orbHaloMat = new THREE.MeshBasicMaterial({ color: 0xff2a40, transparent: t
 // ================= HUD =================
 const $ = id => document.getElementById(id);
 const hud = { mend: $('mend'), wave: $('wave'), banner: $('banner'), bt: $('bt'), hurt: $('hurt'), overlay: $('overlay') };
-function showOverlay(html) { hud.overlay.innerHTML = html; hud.overlay.classList.remove('interactive'); hud.overlay.style.display = 'flex'; }
-function hideOverlay() { hud.overlay.classList.remove('interactive'); hud.overlay.style.display = 'none'; }
+function showOverlay(html) { hud.overlay.innerHTML = html; hud.overlay.classList.remove('interactive'); hud.overlay.style.display = 'flex'; $('textsize').style.display = 'flex'; }
+function hideOverlay() { hud.overlay.classList.remove('interactive'); hud.overlay.style.display = 'none'; $('textsize').style.display = 'none'; }
+// Text size: the player can make every bit of text larger or smaller; kept between visits
+const TEXT_SIZES = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.7], TEXT_KEY = 'bladeTideV2.textSize';
+let textSize = 2;
+try { const v = parseInt(localStorage.getItem(TEXT_KEY), 10); if (v >= 0 && v < TEXT_SIZES.length) textSize = v; } catch (e) {}
+function applyTextSize() {
+  document.documentElement.style.setProperty('--ts', TEXT_SIZES[textSize]);
+  const [dn, up] = $('textsize').querySelectorAll('button');
+  dn.disabled = textSize === 0; up.disabled = textSize === TEXT_SIZES.length - 1;
+}
+$('textsize').querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+  textSize = clamp(textSize + +btn.dataset.d, 0, TEXT_SIZES.length - 1);
+  try { localStorage.setItem(TEXT_KEY, String(textSize)); } catch (e) {}
+  applyTextSize();
+  if (state === 'select') showSelection();     // rebuild the build screen so its cards fit the new size
+}));
+applyTextSize();
+$('textsize').style.display = getComputedStyle(hud.overlay).display === 'none' ? 'none' : 'flex';   // the title screen is already up
 
 // ================= Input =================
 const keys = {};
@@ -1231,7 +1255,7 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 let lmbHeld = 0, lmbUsed = false;
 addEventListener('mousedown', e => {
   if (state !== 'play') {
-    if (e.target.closest && e.target.closest('.loglink')) return;   // opening the log isn't a restart
+    if (e.target.closest && e.target.closest('.loglink, #textsize')) return;   // opening the log or changing text size isn't a restart
     if (e.button === 0) handlePress();
     return;
   }
@@ -2251,13 +2275,13 @@ function pvBuild(kind, v) {
     const b = makeBomb();
     paintBombNumber(b, 12);
     model.add(b.g);
+    pivot.userData.bomb = b;
   }
   // centre it and scale it to fill the card
   pivot.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(holder), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
   holder.position.sub(mid);
   pivot.scale.setScalar(Math.min(4.6 / Math.max(size.x, 0.01), 2.3 / Math.max(size.y, 0.01)));
-  pivot.userData.spin = kind === 'combo' && v.key === 'bomb';
   return pivot;
 }
 // Put the model of `v` into the card's picture box (the drawing stays if WebGL can't start)
@@ -2278,8 +2302,25 @@ function pvShow(box, kind, v) {
 function pvRender(dt) {
   if (!pv.cur || !pv.renderer.domElement.isConnected) return;
   pv.t += dt;
-  pv.cur.rotation.y = pv.cur.userData.spin ? pv.t * 0.8 : Math.sin(pv.t * 0.7) * 0.6;
+  if (pv.cur.userData.bomb) energizeBomb(pv.cur.userData.bomb, 12, false);   // the number seethes in place
+  else pv.cur.rotation.y = Math.sin(pv.t * 0.7) * 0.6;
   pv.renderer.render(pv.scene, pv.cam);
+}
+// Every description card is the same size: as tall as the tallest one across all the build
+// screens, measured off-screen at the current text size
+function sizeDetailCard(ov) {
+  const card = ov.querySelector('.detail');
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute; visibility:hidden; left:0; top:0; width:' + card.offsetWidth + 'px';
+  card.parentNode.appendChild(probe);
+  let tallest = 0;
+  for (const st of STEPS) for (const v of st.list()) {
+    probe.className = 'detail ' + st.kind;
+    probe.innerHTML = detailHTML(st, v);
+    tallest = Math.max(tallest, probe.offsetHeight);
+  }
+  probe.remove();
+  card.style.height = tallest + 'px';
 }
 function showSelection() {
   if (selStep >= STEPS.length) { showConfirm(); return; }
@@ -2296,6 +2337,7 @@ function showSelection() {
   showOverlay(html);
   hud.overlay.classList.add('interactive');
   const ov = hud.overlay;
+  sizeDetailCard(ov);
   pvShow(ov.querySelector('.detail .pvbox'), st.kind, cur);
   ov.querySelectorAll('.opt').forEach(el => el.addEventListener('click', () => {
     const v = st.list().find(x => x.key === el.dataset.key);
@@ -2545,7 +2587,8 @@ function breakSword(lost) {
     bsBroken.geometry.dispose();
     bsBroken.geometry = flatTipGeo(jag);
   } else if (weapon.kind === 'mace') {
-    chunk = new THREE.Mesh(maceSpikeGeo, bladeMat);
+    chunkGeo = new THREE.BoxGeometry(0.09, 0.05, 0.24);   // a splinter shaved off the club
+    chunk = new THREE.Mesh(chunkGeo, maceMat);
   } else {
     chunk = new THREE.Mesh(linkGeo, bladeMat);
   }
@@ -2666,49 +2709,63 @@ function throwBolt() {
 const BOMB_R0 = 2.5, BOMB_PER = 0.9, BOMB_MAX = 16;
 const BOMB_GRAB = 0.14, BOMB_FLIGHT = 0.5, BOMB_FUSE = 0.65, BOMB_THROW = 4.5, BOMB_ARM = 0.42;
 const bombRadius = n => Math.min(BOMB_MAX, BOMB_R0 + n * BOMB_PER);
-const bombScale = n => 0.8 + Math.min(1.2, n * 0.06);
-const bombBodyGeo = new THREE.IcosahedronGeometry(0.3, 1);
-const bombCapGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.1, 8);
-const bombFuseGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.22, 5).translate(0, 0.11, 0);
-const bombCapMat = new THREE.MeshLambertMaterial({ color: 0x9a7a48, flatShading: true });
-const bombFuseMat = new THREE.MeshLambertMaterial({ color: 0x6a5030 });
-const bombSparkMat = new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xffb030, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-// A round black bomb with a brass cap, a lit fuse, and the count painted big across it
+const _bombW = new THREE.Vector3();
+const bombScale = n => 0.8 + Math.min(1.4, n * 0.07);
+// The Combo Bomb is nothing but its number: it hovers over your head, and the bigger the streak,
+// the more it seethes with power: it trembles, throbs faster, glows brighter, heats from gold
+// through red to white-hot and throws off sparks. Throw it and the number itself flies.
 function makeBomb() {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshLambertMaterial({ color: 0x241a1e, emissive: 0x140400, flatShading: true });
-  g.add(new THREE.Mesh(bombBodyGeo, bodyMat));
-  const cap = new THREE.Mesh(bombCapGeo, bombCapMat);
-  cap.position.y = 0.3;
-  g.add(cap);
-  const fuse = new THREE.Mesh(bombFuseGeo, bombFuseMat);
-  fuse.position.y = 0.34; fuse.rotation.z = 0.45;
-  g.add(fuse);
-  const spark = new THREE.Sprite(bombSparkMat);
-  spark.position.set(-0.1, 0.54, 0);
-  g.add(spark);
+  const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xff9030, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
+  aura.renderOrder = 9;
+  g.add(aura);
   const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 128;
+  canvas.width = 256; canvas.height = 160;
   const tex = new THREE.CanvasTexture(canvas);
   const num = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   num.renderOrder = 10;
-  num.scale.set(0.9, 0.45, 1);
+  num.scale.set(1, 0.625, 1);
   g.add(num);
-  return { g, bodyMat, spark, num, canvas, tex, shown: -1 };
+  return { g, aura, num, canvas, tex, shown: -1 };
 }
+const bombPower = n => Math.min(1, n / 15);           // 0 = a small streak, 1 = fifteen kills or more
 function paintBombNumber(b, n) {
   if (b.shown === n) return;
   b.shown = n;
-  const g = b.canvas.getContext('2d'), heat = Math.min(1, n / 15);
-  g.clearRect(0, 0, 256, 128);
-  g.font = '900 100px Cinzel, Georgia, serif';
+  const g = b.canvas.getContext('2d'), e = bombPower(n);
+  g.clearRect(0, 0, 256, 160);
+  g.font = '900 108px Cinzel, Georgia, serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineWidth = 12; g.strokeStyle = 'rgba(30,4,0,0.95)';
-  g.fillStyle = `rgb(255,${Math.round(220 - 150 * heat)},${Math.round(70 - 50 * heat)})`;   // gold, heating to red
-  g.strokeText(String(n), 128, 70); g.fillText(String(n), 128, 70);
+  // gold, heating to red, then to white-hot at full power
+  const r = 255, gg = e < 0.7 ? 220 - 170 * (e / 0.7) : 50 + 205 * ((e - 0.7) / 0.3), bb = e < 0.7 ? 70 - 50 * (e / 0.7) : 20 + 200 * ((e - 0.7) / 0.3);
+  g.shadowColor = `rgba(255,${Math.round(120 - 80 * e)},20,0.95)`;
+  g.shadowBlur = 8 + e * 34;
+  g.lineWidth = 10; g.strokeStyle = 'rgba(40,6,0,0.9)';
+  g.strokeText(String(n), 128, 86);
+  g.fillStyle = `rgb(${r},${Math.round(gg)},${Math.round(bb)})`;
+  g.fillText(String(n), 128, 86);
+  g.shadowBlur = 0;
+  g.fillText(String(n), 128, 86);
   b.tex.needsUpdate = true;
+  b.aura.material.color.setRGB(1, 0.6 - e * 0.35, 0.2 - e * 0.1);
 }
-function freeBomb(b) { scene.remove(b.g); b.bodyMat.dispose(); b.num.material.dispose(); b.tex.dispose(); }
+// the restless, crackling life of the number; `sparks` throws real sparks into the world
+function energizeBomb(b, n, sparks, extra = 0) {
+  const e = Math.min(1, bombPower(n) + extra);
+  const beat = Math.sin(t * (5 + e * 22));
+  const pulse = 1 + beat * (0.03 + e * 0.1);
+  b.num.scale.set(pulse, 0.625 * pulse, 1);
+  const jit = 0.01 + e * 0.11;                          // trembling with power
+  b.num.position.set((Math.random() - 0.5) * jit, (Math.random() - 0.5) * jit, 0);
+  b.num.material.rotation = (Math.random() - 0.5) * e * 0.22;
+  b.aura.scale.setScalar((0.9 + e * 1.6) * (1 + beat * 0.12 * (0.3 + e)));
+  b.aura.material.opacity = clamp(0.2 + e * 0.5 + beat * 0.1 * e, 0, 1);
+  if (sparks && Math.random() < 0.04 + e * 0.55) {
+    const w = b.g.getWorldPosition(_bombW);
+    burst(w.x, w.y, w.z, e > 0.7 ? 0xfff0c0 : 0xffb030, 1 + Math.round(e * 2), 2 + e * 4);
+  }
+}
+function freeBomb(b) { scene.remove(b.g); b.aura.material.dispose(); b.num.material.dispose(); b.tex.dispose(); }
 // the bomb you carry (only shown with the Combo Bomb, once you have a streak)
 const heldBomb = makeBomb();
 heldBomb.g.visible = false;
@@ -2737,7 +2794,7 @@ function updateThrownBomb(dt) {
   if (!b) return;
   const p = player;
   b.t += dt;
-  b.spark.scale.setScalar(0.25 + Math.random() * 0.2);
+  energizeBomb(b, b.n, true, b.phase === 'fuse' ? b.t / BOMB_FUSE : 0);   // it only gets wilder as the fuse burns
   if (b.phase === 'grab') {
     // the hand closes on it overhead: it rides up with the arm, then leaves
     b.g.position.set(p.x, p.y + 2.5 + bombScale(b.n) * 0.3, p.z);
@@ -2746,11 +2803,9 @@ function updateThrownBomb(dt) {
     const k = Math.min(1, b.t / BOMB_FLIGHT);
     b.g.position.lerpVectors(b.from, b.to, k);
     b.g.position.y += Math.sin(k * Math.PI) * 1.4;
-    b.g.rotation.x += dt * 9;
     if (k >= 1) {
       b.phase = 'fuse'; b.t = 0;
-      b.g.rotation.set(0, 0, 0);
-      burst(b.to.x, 0.15, b.to.z, 0x5a4a44, 10, 3);
+        burst(b.to.x, 0.15, b.to.z, 0x5a4a44, 10, 3);
       // only now, with the bomb on the ground, does its blast range show
       b.ring = new THREE.Mesh(shockGeo, new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       b.ring.position.set(b.to.x, 0.05, b.to.z);
@@ -2758,9 +2813,9 @@ function updateThrownBomb(dt) {
       scene.add(b.ring);
     }
   } else {
-    // fuse burning down: the bomb throbs and flashes faster and faster
+    // fuse burning down: the number throbs and flashes faster and faster
     const k = b.t / BOMB_FUSE, beat = Math.sin(b.t * (14 + k * 40)) > 0;
-    b.bodyMat.emissive.setHex(beat ? 0x902000 : 0x140400);
+    if (beat) b.aura.material.opacity = 1;
     b.g.scale.setScalar(bombScale(b.n) * (1 + k * 0.25 + (beat ? 0.05 : 0)));
     b.ring.material.opacity = 0.2 + k * 0.4 + (beat ? 0.1 : 0);
     if (b.t >= BOMB_FUSE) { explodeBomb(b); scene.remove(b.ring); b.ring.material.dispose(); freeBomb(b); thrown = null; }
@@ -2799,8 +2854,7 @@ function updateComboCounter(dt) {
   const s = bombScale(combo);
   h.g.scale.setScalar(s);
   h.g.position.set(p.x, p.y + 2.5 + s * 0.3 + Math.sin(t * 2.5) * 0.05, p.z);
-  h.g.rotation.y = Math.sin(t * 0.8) * 0.3;
-  h.spark.scale.setScalar(0.2 + Math.random() * 0.15);
+  energizeBomb(h, combo, true);
 }
 function segDist3(c, a, b) {
   const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, l2 = abx * abx + aby * aby + abz * abz;
@@ -3788,31 +3842,26 @@ function mouseSvg(kind) {
     `<rect x="12.5" y="2" width="19" height="30" rx="9.5" fill="none" stroke="${c}" stroke-width="2"/>` +
     `<line x1="22" y1="2.5" x2="22" y2="13" stroke="${c}" stroke-width="1.6"/><line x1="12.5" y1="13" x2="31.5" y2="13" stroke="${c}" stroke-width="1.6"/>${arrows}</svg>`;
 }
-// The controls, worded for the build you picked (weapon, shield and combo power)
+// The controls, worded for the build you picked (weapon, shield and combo power): one short line each
 function controlsHTML(b) {
   const row = (keys, label) => `<div class="crow"><div class="ckeys">${keys}</div><div class="clbl">${label}</div></div>`;
-  const w = b.weapon, sh = b.shield.name, glass = b.shield.key === 'glass';
-  const attack = w.kind === 'whip' ? 'Tap to crack the whip' : w.kind === 'mace' ? 'Tap to smash with the mace' : `Tap to swing the ${w.name.toLowerCase()}`;
-  const mapNote = b.shield.key === 'tower' ? 'Its big map shows enemy types and the way to the flag'
-    : b.shield.key === 'round' ? 'Its small map shows nearby enemies and the way to the flag'
-    : 'Its clear map shows nearby enemies and the way to the flag, until it shatters';
-  const rmb = b.combo.key === 'bomb'
-    ? row(mouseSvg('right'), 'Throw your combo as a bomb<br><span class="sub">It lands a few steps ahead, shows its blast range, then explodes</span>')
-    : row(mouseSvg('right'), 'Hold to aim a lightning bolt, release to throw it<br><span class="sub">Each bolt spends one point of combo and kills whatever it hits</span>');
+  const w = b.weapon, sh = b.shield.key === 'tower' ? 'tower shield' : b.shield.key === 'round' ? 'round shield' : 'glass shield';
+  const hit = w.kind === 'whip' ? 'crack the whip' : w.kind === 'mace' ? 'smash' : 'swing';
   return '<div class="controls">' +
     row('<span class="wasd"><kbd class="w">W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>', 'Move') +
-    row(mouseSvg('look'), 'Turn the camera') +
-    row(mouseSvg('left'), `${attack} &middot; hold to charge a 360&deg; spin, release to unleash<br><span class="sub">Hold in mid-air: slam your ${sh.toLowerCase()} into the ground</span>`) +
-    rmb +
-    row('<kbd>F</kbd>', `Hold to mend your ${sh.toLowerCase()} with combo<br><span class="sub">${glass ? 'Each point takes 2 seconds off its rebuild' : 'Each point wipes one hit\'s damage off its map'}; slow, and every point spent is one you can't ${b.combo.key === 'bomb' ? 'add to your bomb' : 'throw'}</span>`) +
-    row('<kbd class="wide">Shift</kbd>', `Hold to raise your ${sh.toLowerCase()}<br><span class="sub">Blocks attacks from the front. ${mapNote}</span>`) +
-    row('<kbd class="wide">Space</kbd>', 'Jump &middot; press again in mid-air to double jump') +
+    row(mouseSvg('look'), 'Look around') +
+    row(mouseSvg('left'), `Tap: ${hit} &middot; Hold: spin attack &middot; In the air: slam`) +
+    row(mouseSvg('right'), b.combo.key === 'bomb' ? 'Throw your combo bomb' : 'Hold: aim a bolt &middot; Release: throw') +
+    row('<kbd>F</kbd>', `Hold: mend your ${sh} with combo`) +
+    row('<kbd class="wide">Shift</kbd>', `Hold: raise your ${sh}`) +
+    row('<kbd class="wide">Space</kbd>', 'Jump &middot; again for a double jump') +
     row('<kbd>Esc</kbd>', 'Pause') +
     '</div>';
 }
 
 let last = performance.now();
 function frame(now) {
+  requestAnimationFrame(frame);       // queued first, so one bad frame can never stop the game
   const realDt = (now - last) / 1000;
   let dt = Math.min(0.033, realDt);
   last = now;
@@ -3822,7 +3871,6 @@ function frame(now) {
   update(dt);
   render();
   if (state === 'select') pvRender(realDt < 0.25 ? realDt : 0);   // the turning model on the build screen
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 </script>
