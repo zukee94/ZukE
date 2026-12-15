@@ -35,12 +35,15 @@
   .empty { padding: 30px; text-align: center; color: var(--muted); font-style: italic; }
   .note { margin-top: 26px; font-size: 15px; color: var(--muted); }
   .note code { color: var(--text); }
+  .groupby { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .groupby button.on { border-color: var(--accent); background: #4a1418; }
+  td.best { color: #8ad060; }
 </style>
 </head>
 <body>
 <main>
   <h1>Blade Tide — Research Log</h1>
-  <p class="lede">Every death screen from this browser, saved automatically. Click a run to see its rounds.</p>
+  <p class="lede">Every death screen from this browser, saved automatically, with the build (difficulty, weapon, shield and combo power) the player chose. Compare builds below, or click a run to see its rounds.</p>
   <div class="actions">
     <button type="button" id="csv">Download CSV</button>
     <button type="button" id="json">Download JSON</button>
@@ -48,6 +51,9 @@
     <button type="button" class="danger" id="clear">Clear this log</button>
   </div>
   <div class="cards" id="cards"></div>
+  <h2>Compare builds</h2>
+  <div class="groupby" id="groupby"></div>
+  <div class="scroll"><table id="compare"></table></div>
   <h2>Runs</h2>
   <div class="scroll"><table id="runs"></table></div>
   <p class="note">The log is stored in this browser only (each player's browser keeps its own). To collect results, have players download the CSV here and add the files to the repository's <code>blade-tide/logs/</code> folder. The CSV has one row per round, so each run's details stay together.</p>
@@ -60,18 +66,57 @@ const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 // How the combo was spent: bolts thrown or bombs thrown, plus points spent fixing the shield
 const isBomb = r => r.comboPower === 'Combo Bomb';
-const withUse = r => ({ ...r, comboPower: r.comboPower || 'Lightning Bolts', difficulty: r.difficulty || 'Normal', comboUsedOnAttacks: isBomb(r) ? (r.comboBombs || 0) : (r.boltsThrown || 0), comboUsedOnShield: r.comboSpentMending || 0 });
+// Older runs didn't save the build: fill it in from their defaults and their first round
+function withUse(r) {
+  const u = { ...r, comboPower: r.comboPower || 'Lightning Bolts', difficulty: r.difficulty || 'Normal',
+    weapon: r.weapon || (r.rounds[0] && r.rounds[0].weapon) || '?', shield: r.shield || (r.rounds[0] && r.rounds[0].shield) || '?',
+    comboUsedOnAttacks: isBomb(r) ? (r.comboBombs || 0) : (r.boltsThrown || 0), comboUsedOnShield: r.comboSpentMending || 0 };
+  u.build = [u.difficulty, u.weapon, u.shield, u.comboPower].join(' · ');
+  return u;
+}
 function comboUse(r) {
   const u = withUse(r), n = u.comboUsedOnAttacks, m = u.comboUsedOnShield;
   const att = isBomb(r) ? n + (n === 1 ? ' bomb' : ' bombs') : n + (n === 1 ? ' bolt' : ' bolts');
   return att + ' · ' + m + (m === 1 ? ' shield fix' : ' shield fixes');
 }
+// Compare builds: each stat averaged over the runs of one build (or of one part of a build),
+// best average survival first
+const GROUPS = [['build', 'Full build'], ['difficulty', 'Difficulty'], ['weapon', 'Weapon'], ['shield', 'Shield'], ['comboPower', 'Combo power']];
+let groupBy = 'build';
+function renderCompare(log) {
+  const bar = document.getElementById('groupby'), table = document.getElementById('compare');
+  bar.innerHTML = GROUPS.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === groupBy ? 'on' : ''}">By ${l.toLowerCase()}</button>`).join('');
+  bar.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { groupBy = b.dataset.k; renderCompare(log); }));
+  if (!log.length) { table.innerHTML = '<tr><td class="empty">No runs yet.</td></tr>'; return; }
+  const groups = {};
+  log.forEach(r => (groups[r[groupBy]] = groups[r[groupBy]] || []).push(r));
+  const avg = (a, f) => { const v = a.map(f).filter(x => x !== null && x !== undefined); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+  const num = d => v => v === null ? '—' : v.toFixed(d);
+  const cols = [
+    ['Runs', a => a.length, v => v],
+    ['Avg. survived', a => avg(a, r => r.survivedSec), fmt],
+    ['Best survived', a => Math.max(...a.map(r => r.survivedSec)), fmt],
+    ['Avg. rounds', a => avg(a, r => r.roundsSurvived), num(1)],
+    ['Avg. kills', a => avg(a, r => r.kills), num(1)],
+    ['Avg. max combo', a => avg(a, r => r.maxCombo), num(1)],
+    ['Avg. s between attacks', a => avg(a, r => r.avgSecBetweenAttacks), num(2)],
+    ['Avg. bolts/bombs used', a => avg(a, r => r.comboUsedOnAttacks), num(1)],
+    ['Avg. shield fixes', a => avg(a, r => r.comboUsedOnShield), num(1)],
+    ['Avg. shield hits', a => avg(a, r => r.shieldHits), num(1)],
+    ['Avg. worst map loss', a => avg(a, r => r.worstMapLossPct), v => v === null ? '—' : Math.round(v) + '%'],
+  ];
+  const label = GROUPS.find(g => g[0] === groupBy)[1];
+  const rows = Object.entries(groups).map(([name, a]) => ({ name, vals: cols.map(c => c[1](a)) }))
+    .sort((x, y) => (y.vals[1] || 0) - (x.vals[1] || 0));
+  table.innerHTML = `<tr><th>${label}</th>` + cols.map(c => `<th>${c[0]}</th>`).join('') + '</tr>' +
+    rows.map((row, i) => `<tr><td>${esc(row.name)}</td>` + row.vals.map((v, j) => `<td class="n${i === 0 && j === 1 && rows.length > 1 ? ' best' : ''}">${cols[j][2](v)}</td>`).join('') + '</tr>').join('');
+}
 function render() {
-  const log = load().slice().reverse();                 // newest first
+  const log = load().slice().reverse().map(withUse);    // newest first, each with its full build
   const cards = document.getElementById('cards'), table = document.getElementById('runs');
   const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
   const weapons = {}, shields = {};
-  log.forEach(r => r.rounds.forEach(x => { weapons[x.weapon] = (weapons[x.weapon] || 0) + 1; shields[x.shield] = (shields[x.shield] || 0) + 1; }));
+  log.forEach(r => { weapons[r.weapon] = (weapons[r.weapon] || 0) + 1; shields[r.shield] = (shields[r.shield] || 0) + 1; });
   const top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0];
   const tw = top(weapons), ts = top(shields);
   const card = (k, v) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`;
@@ -83,11 +128,12 @@ function render() {
     card('Most picked shield', ts ? esc(ts[0]) : '—') +
     card('Hard or Nightmare runs', log.filter(r => r.difficulty === 'Hard' || r.difficulty === 'Nightmare').length + ' of ' + log.length) +
     card('Combo Bomb runs', log.filter(r => r.comboPower === 'Combo Bomb').length + ' of ' + log.length);
+  renderCompare(log);
   if (!log.length) { table.innerHTML = '<tr><td class="empty">No runs yet. Play a round and die to log your first run.</td></tr>'; return; }
-  const head = ['Date', 'Survived', 'Rounds', 'Kills', 'Difficulty', 'Combo power', 'Max combo', 'Avg. s between attacks', 'Slams', 'Lightning/bomb use', 'Shield raised', 'Shield hits', 'Worst map loss', 'Glass shattered'];
+  const head = ['Date', 'Survived', 'Rounds', 'Kills', 'Difficulty', 'Weapon', 'Shield', 'Combo power', 'Max combo', 'Avg. s between attacks', 'Slams', 'Lightning/bomb use', 'Shield raised', 'Shield hits', 'Worst map loss', 'Glass shattered'];
   let html = '<tr>' + head.map(h => `<th>${h}</th>`).join('') + '</tr>';
   log.forEach((r, i) => {
-    html += `<tr class="run" data-i="${i}"><td>${esc(new Date(r.date).toLocaleString())}</td><td class="n">${fmt(r.survivedSec)}</td><td class="n">${r.roundsSurvived}</td><td class="n">${r.kills}</td><td>${esc(r.difficulty || 'Normal')}</td><td>${esc(r.comboPower || 'Lightning Bolts')}</td>` +
+    html += `<tr class="run" data-i="${i}"><td>${esc(new Date(r.date).toLocaleString())}</td><td class="n">${fmt(r.survivedSec)}</td><td class="n">${r.roundsSurvived}</td><td class="n">${r.kills}</td><td>${esc(r.difficulty)}</td><td>${esc(r.weapon)}</td><td>${esc(r.shield)}</td><td>${esc(r.comboPower)}</td>` +
       `<td class="n">${r.maxCombo}</td><td class="n">${r.avgSecBetweenAttacks ?? '—'}</td><td class="n">${r.groundSlams}</td><td>${esc(comboUse(r))}</td>` +
       `<td class="n">${r.shieldRaises}</td><td class="n">${r.shieldHits}</td><td class="n">${r.worstMapLossPct}%</td><td class="n">${r.glassShatters}</td></tr>`;
     html += `<tr class="detail" data-for="${i}" hidden><td colspan="${head.length}"><table><tr><th>Round</th><th>Weapon</th><th>Shield</th><th>Shield raised</th><th>Shield hits</th><th>Map lost</th><th>Time to flag</th></tr>` +
@@ -111,7 +157,7 @@ function download(name, text, type) {
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 document.getElementById('json').addEventListener('click', () => download(`blade-tide-log-${stamp()}.json`, JSON.stringify(load(), null, 2), 'application/json'));
 document.getElementById('csv').addEventListener('click', () => {
-  const cols = ['runId', 'playerId', 'date', 'version', 'survivedSec', 'roundsSurvived', 'kills', 'difficulty', 'maxCombo', 'avgSecBetweenAttacks', 'attacks', 'groundSlams',
+  const cols = ['runId', 'playerId', 'date', 'version', 'survivedSec', 'roundsSurvived', 'kills', 'build', 'difficulty', 'weapon', 'shield', 'maxCombo', 'avgSecBetweenAttacks', 'attacks', 'groundSlams',
     'comboPower', 'comboUsedOnAttacks', 'comboUsedOnShield', 'shieldRaises', 'shieldHits', 'worstMapLossPct', 'glassShatters', 'glassRebuildSec'];
   const rcols = ['round', 'weapon', 'shield', 'shieldRaises', 'shieldHits', 'mapLossPct', 'timeToFlagSec', 'diedAfterSec'];
   const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };

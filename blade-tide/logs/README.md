@@ -18,7 +18,10 @@ One row per round. A run's overall stats are repeated on each of its rows.
 | kills, maxCombo | Enemies killed, and the longest kill streak without being hit |
 | avgSecBetweenAttacks, attacks | Average seconds between attacks (counted from the first attack), and the attack count |
 | groundSlams | Ground slams used |
+| build | The full build in one cell: difficulty · weapon · shield · combo power (group by this to compare builds) |
 | difficulty | Easy, Normal, Hard or Nightmare (runs logged before difficulty existed count as Normal) |
+| weapon | Long Sword, Short Sword, Mace or Whip (older runs: taken from their first round) |
+| shield | Tower Shield, Round Shield or Glass Shield (older runs: taken from their first round) |
 | comboPower | Lightning Bolts or Combo Bomb |
 | comboUsedOnAttacks | Lightning/bomb use: how many bolts (Lightning Bolts) or bombs (Combo Bomb) were thrown |
 | comboUsedOnShield | Combo points spent fixing the shield (hold F) |

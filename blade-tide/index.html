@@ -11,8 +11,8 @@
   html, body { margin: 0; height: 100%; background: #0b0c12; overflow: hidden; font-family: 'IM Fell English', Georgia, 'Times New Roman', serif; color: #e8e6df; user-select: none; }
   canvas { display: block; }
   #hud { position: fixed; inset: 0; pointer-events: none; }
-  #wave { position: absolute; right: 20px; top: 18px; font-family: 'Cinzel', Georgia, serif; font-size: 16px; font-weight: 700; letter-spacing: 0.08em; color: #d8c9b0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
-  #mend { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); font-family: 'Cinzel', Georgia, serif; font-size: 14px; letter-spacing: 0.06em; color: #e8d8b0; text-shadow: 0 1px 6px rgba(0,0,0,0.95); opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; }
+  #wave { position: absolute; right: 20px; top: 18px; font-family: 'Cinzel', Georgia, serif; font-size: 19px; font-weight: 700; letter-spacing: 0.08em; color: #d8c9b0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+  #mend { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); font-family: 'Cinzel', Georgia, serif; font-size: 17px; letter-spacing: 0.06em; color: #e8d8b0; text-shadow: 0 1px 6px rgba(0,0,0,0.95); opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; }
   #mend b { display: inline-block; padding: 1px 7px; border: 1px solid rgba(255,210,58,0.6); border-radius: 3px; margin-right: 6px; color: #ffd23a; }
   #mend i { display: block; height: 3px; margin: 6px auto 0; width: 0; background: #ffd23a; box-shadow: 0 0 8px #ffb030; }
   #banner { position: absolute; left: 0; right: 0; top: 22%; text-align: center; opacity: 0; }
@@ -21,16 +21,16 @@
   #hurt { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 45%, rgba(255,0,0,0.55) 100%); opacity: 0; }
   #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(8,8,12,0.62); padding: 16px; box-sizing: border-box; }
   #overlay h1 { margin: 0 0 14px; font-family: 'Cinzel Decorative', Georgia, serif; font-size: clamp(36px, 8vw, 68px); font-weight: 900; letter-spacing: 0.04em; color: #d81e1e; text-shadow: 0 0 26px #a00000, 0 3px 0 #2a0000; }
-  #overlay p { margin: 6px auto; font-size: 19px; color: #d8c9b0; max-width: 640px; }
+  #overlay p { margin: 6px auto; font-size: 22px; color: #d8c9b0; max-width: 640px; }
   #overlay .controls { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
   #overlay .crow { display: flex; align-items: center; gap: 16px; }
   #overlay .ckeys { width: 130px; display: flex; justify-content: flex-end; flex-shrink: 0; }
-  #overlay .clbl { text-align: left; font-style: italic; color: #b8a890; font-size: 16px; line-height: 1.3; max-width: 340px; }
-  #overlay .clbl .sub { font-size: 14px; color: #8a7d68; }
+  #overlay .clbl { text-align: left; font-style: italic; color: #b8a890; font-size: 19px; line-height: 1.3; max-width: 470px; }
+  #overlay .clbl .sub { font-size: 17px; color: #8a7d68; }
   #overlay .wasd { display: grid; grid-template-columns: repeat(3, 28px); gap: 4px; }
   #overlay .wasd .w { grid-column: 2; grid-row: 1; }
   #overlay .wasd kbd:not(.w) { grid-row: 2; }
-  #overlay kbd { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 13px; color: #e8d8c0; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #8a7a62; border-bottom-width: 3px; border-radius: 5px; background: linear-gradient(#2c2228, #17111a); box-shadow: 0 2px 6px rgba(0,0,0,0.6); }
+  #overlay kbd { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 16px; color: #e8d8c0; min-width: 28px; height: 28px; padding: 0 6px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #8a7a62; border-bottom-width: 3px; border-radius: 5px; background: linear-gradient(#2c2228, #17111a); box-shadow: 0 2px 6px rgba(0,0,0,0.6); }
   #overlay kbd.wide { min-width: 112px; }
   #overlay .go { margin-top: 26px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.12em; color: #f0e2c8; }
   /* Round screen: pick a weapon and a shield */
@@ -38,19 +38,19 @@
   #overlay .pick, #overlay .death { width: 100%; max-width: 1120px; max-height: 100%; overflow-y: auto; padding: 8px; box-sizing: border-box; }
   #overlay h2 { margin: 0 0 4px; font-family: 'Cinzel Decorative', Georgia, serif; font-size: clamp(28px, 5vw, 46px); font-weight: 900; color: #d81e1e; text-shadow: 0 0 22px #a00000; }
   #overlay .hint { margin: 0 auto 6px; font-style: italic; color: #b8a890; }
-  #overlay .plabel { margin: 14px 0 8px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.18em; font-size: 14px; color: #9a8d78; text-transform: uppercase; }
+  #overlay .plabel { margin: 14px 0 8px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.18em; font-size: 17px; color: #9a8d78; text-transform: uppercase; }
   #overlay .prow { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
   #overlay .card { width: 230px; padding: 9px 14px; box-sizing: border-box; text-align: left; cursor: pointer; border: 1px solid #4a3a30; border-radius: 8px; background: rgba(20, 12, 14, 0.88); transition: border-color 0.15s, box-shadow 0.15s; }
   #overlay .card:hover { border-color: #9a7a48; }
   #overlay .card.sel { border-color: #d81e1e; box-shadow: 0 0 18px rgba(216, 30, 30, 0.45); background: rgba(44, 10, 14, 0.92); }
   #overlay .prow.diff .card { width: 175px; padding: 8px 12px; }
   #overlay .prow.diff .card .icon { height: 36px; }
-  #overlay .prow.diff .card h3 { margin: 2px 0 4px; font-size: 15px; }
-  #overlay .prow.diff .card ul { font-size: 13px; }
+  #overlay .prow.diff .card h3 { margin: 2px 0 4px; font-size: 18px; }
+  #overlay .prow.diff .card ul { font-size: 16px; }
   #overlay .card .icon { height: 54px; display: flex; align-items: center; justify-content: center; }
-  #overlay .card h3 { margin: 6px 0 6px; font-family: 'Cinzel', Georgia, serif; font-size: 17px; color: #f0e2c8; }
-  #overlay .card ul { margin: 0; padding-left: 18px; font-size: 15px; line-height: 1.3; color: #b8a890; }
-  #overlay .begin { margin-top: 20px; padding: 10px 30px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 18px; letter-spacing: 0.12em; color: #f0e2c8; background: linear-gradient(#5a1018, #2a0608); border: 1px solid #d81e1e; border-radius: 6px; }
+  #overlay .card h3 { margin: 6px 0 6px; font-family: 'Cinzel', Georgia, serif; font-size: 20px; color: #f0e2c8; }
+  #overlay .card ul { margin: 0; padding-left: 18px; font-size: 18px; line-height: 1.3; color: #b8a890; }
+  #overlay .begin { margin-top: 20px; padding: 10px 30px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 21px; letter-spacing: 0.12em; color: #f0e2c8; background: linear-gradient(#5a1018, #2a0608); border: 1px solid #d81e1e; border-radius: 6px; }
   #overlay .begin:hover { box-shadow: 0 0 16px rgba(216, 30, 30, 0.6); }
   #overlay .secret { margin: 16px auto 0; padding: 12px 16px; max-width: 460px; border: 1px dashed #9a7a48; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #d8c9b0; display: flex; flex-direction: column; gap: 8px; align-items: center; }
   #overlay .secret[hidden] { display: none; }
@@ -58,25 +58,25 @@
   #overlay .secret button { padding: 4px 16px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; background: #3a1418; border: 1px solid #9a7a48; border-radius: 4px; }
   /* Death screen: everything that was tracked */
   #overlay .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 32px; max-width: 680px; margin: 6px auto 10px; text-align: left; }
-  #overlay .stats div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 17px; color: #b8a890; }
+  #overlay .stats div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 20px; color: #b8a890; }
   #overlay .stats b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; white-space: nowrap; }
-  #overlay .logged { font-size: 15px; font-style: italic; color: #9a8d78; }
-  #overlay .loglink { display: inline-block; margin-top: 4px; padding: 8px 18px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 15px; letter-spacing: 0.06em; color: #f0e2c8; text-decoration: none; border: 1px solid #9a7a48; border-radius: 6px; background: rgba(44, 20, 14, 0.9); }
+  #overlay .logged { font-size: 18px; font-style: italic; color: #9a8d78; }
+  #overlay .loglink { display: inline-block; margin-top: 4px; padding: 8px 18px; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 18px; letter-spacing: 0.06em; color: #f0e2c8; text-decoration: none; border: 1px solid #9a7a48; border-radius: 6px; background: rgba(44, 20, 14, 0.9); }
   #overlay .endnav { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 10px; }
-  #overlay .endnav .begin { margin-top: 0; padding: 12px 40px; font-size: 20px; }
+  #overlay .endnav .begin { margin-top: 0; padding: 12px 40px; font-size: 23px; }
   #overlay .endnav .loglink { margin-top: 0; font-weight: 400; color: #c8b8a0; background: rgba(20, 12, 14, 0.85); border-color: #6a5a48; }
-  #overlay .keys { margin-top: 10px; font-size: 14px; font-style: italic; color: #8a7d68; }
+  #overlay .keys { margin-top: 10px; font-size: 17px; font-style: italic; color: #8a7d68; }
   #overlay .loglink:hover { border-color: #d81e1e; box-shadow: 0 0 14px rgba(216, 30, 30, 0.45); }
-  #overlay table { margin: 8px auto; border-collapse: collapse; font-size: 15px; color: #d8c9b0; }
-  #overlay th { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 13px; letter-spacing: 0.06em; color: #9a8d78; }
+  #overlay table { margin: 8px auto; border-collapse: collapse; font-size: 18px; color: #d8c9b0; }
+  #overlay th { font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 16px; letter-spacing: 0.06em; color: #9a8d78; }
   #overlay th, #overlay td { padding: 5px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
   /* Build screens: one choice per screen, options on the left, full detail on the right */
   #overlay .pick.build { max-width: 1040px; }
   #overlay .buildbar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 0 auto 14px; }
-  #overlay .buildbar .arrow { color: #6a5a48; font-size: 20px; }
+  #overlay .buildbar .arrow { color: #6a5a48; font-size: 23px; }
   #overlay .chip { display: flex; flex-direction: column; align-items: flex-start; min-width: 120px; padding: 5px 12px; cursor: pointer; border: 1px solid #4a3a30; border-radius: 6px; background: rgba(20, 12, 14, 0.8); font: inherit; text-align: left; }
-  #overlay .chip .cn { font-family: 'Cinzel', Georgia, serif; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #8a7d68; }
-  #overlay .chip .cv { font-family: 'Cinzel', Georgia, serif; font-size: 14px; font-weight: 700; color: #f0e2c8; }
+  #overlay .chip .cn { font-family: 'Cinzel', Georgia, serif; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; color: #8a7d68; }
+  #overlay .chip .cv { font-family: 'Cinzel', Georgia, serif; font-size: 17px; font-weight: 700; color: #f0e2c8; }
   #overlay .chip.done { border-color: #9a7a48; }
   #overlay .chip.done .cv::before { content: '\2713  '; color: #ffd25a; }
   #overlay .chip.cur { border-color: #d81e1e; box-shadow: 0 0 12px rgba(216, 30, 30, 0.45); background: rgba(44, 10, 14, 0.92); cursor: default; }
@@ -89,8 +89,8 @@
   #overlay .opt .oi { width: 120px; height: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
   #overlay .opt .oi svg { max-width: 120px; max-height: 52px; }
   #overlay .opt .ot { display: flex; flex-direction: column; }
-  #overlay .opt .ot b { font-family: 'Cinzel', Georgia, serif; font-size: 17px; color: #f0e2c8; }
-  #overlay .opt .ot span { font-size: 14px; font-style: italic; color: #a8987e; }
+  #overlay .opt .ot b { font-family: 'Cinzel', Georgia, serif; font-size: 20px; color: #f0e2c8; }
+  #overlay .opt .ot span { font-size: 17px; font-style: italic; color: #a8987e; }
   #overlay .opt.lvl4 .ot b { color: #ff5040; text-shadow: 0 0 10px rgba(255, 40, 20, 0.6); }
   #overlay .opt.lvl3 .ot b { color: #ff9a80; }
   #overlay .detail { padding: 14px 20px; border: 1px solid #6a4a38; border-radius: 10px; background: rgba(14, 8, 10, 0.92); }
@@ -99,28 +99,32 @@
   #overlay .opt .oi .skulls svg { width: 52px; height: 52px; }
   #overlay .tile .ti .skulls svg { width: 50px; height: 50px; }
   #overlay .detail.weapon .big svg, #overlay .detail.combo .big svg { width: 100%; height: auto; max-height: 150px; }
-  #overlay .detail h3 { margin: 2px 0; font-family: 'Cinzel Decorative', Georgia, serif; font-size: 26px; color: #f0e2c8; }
-  #overlay .detail .tag { margin: 0 0 6px; font-style: italic; color: #d8a870; font-size: 16px; }
-  #overlay .detail .blurb { margin: 0 0 10px; font-size: 16px; color: #c8b8a0; }
+  #overlay .detail h3 { margin: 2px 0; font-family: 'Cinzel Decorative', Georgia, serif; font-size: 28px; color: #f0e2c8; }
+  #overlay .detail .tag { margin: 0 0 6px; font-style: italic; color: #d8a870; font-size: 19px; }
+  #overlay .detail .blurb { margin: 0 0 10px; font-size: 19px; color: #c8b8a0; }
   #overlay .detail .pc { margin-top: 8px; }
-  #overlay .detail .pc b { font-family: 'Cinzel', Georgia, serif; font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: #9a8d78; }
+  #overlay .detail .pc b { font-family: 'Cinzel', Georgia, serif; font-size: 16px; letter-spacing: 0.16em; text-transform: uppercase; color: #9a8d78; }
   #overlay .detail ul { margin: 4px 0 0; padding: 0; list-style: none; }
-  #overlay .detail li { position: relative; padding: 3px 0 3px 24px; font-size: 15px; color: #d8c9b0; }
+  #overlay .detail li { position: relative; padding: 3px 0 3px 24px; font-size: 18px; color: #d8c9b0; }
   #overlay .detail li.pro::before { content: '+'; position: absolute; left: 4px; font-weight: 700; color: #8ad060; }
   #overlay .detail li.con::before { content: '\2212'; position: absolute; left: 4px; font-weight: 700; color: #ff5a46; }
-  #overlay .detail .note { margin: 12px 0 0; font-size: 14px; font-style: italic; color: #9a8d78; }
+  #overlay .detail .big.pvbox { height: 200px; margin: -4px 0 6px; border-radius: 8px; background: radial-gradient(ellipse at center, rgba(90, 30, 30, 0.35) 0%, rgba(0, 0, 0, 0) 70%); }
+  #overlay .detail .big.pvbox canvas { width: 420px; max-width: 100%; height: auto; max-height: 200px; }
+  #overlay .detail .pvbox ~ .pc li { display: flex; align-items: baseline; }
+  #overlay .detail li em { flex-shrink: 0; display: inline-block; width: 124px; margin-right: 8px; font-style: normal; font-family: 'Cinzel', Georgia, serif; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: #9a8d78; }
+  #overlay .detail .note { margin: 12px 0 0; font-size: 17px; font-style: italic; color: #9a8d78; }
   #overlay .nav { display: flex; justify-content: center; gap: 14px; margin-top: 16px; }
   #overlay .nav .begin { margin-top: 0; }
-  #overlay .nav .back { padding: 10px 22px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-size: 16px; color: #d8c9b0; background: rgba(20, 12, 14, 0.9); border: 1px solid #6a5a48; border-radius: 6px; }
+  #overlay .nav .back { padding: 10px 22px; cursor: pointer; font-family: 'Cinzel', Georgia, serif; font-size: 19px; color: #d8c9b0; background: rgba(20, 12, 14, 0.9); border: 1px solid #6a5a48; border-radius: 6px; }
   #overlay .nav .back:hover { border-color: #9a7a48; }
   #overlay .tiles { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 4px; }
   #overlay .tile { width: 180px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; cursor: pointer; border: 1px solid #6a4a38; border-radius: 8px; background: rgba(20, 12, 14, 0.9); font: inherit; color: inherit; }
   #overlay .tile:hover { border-color: #d81e1e; }
-  #overlay .tile .tk { font-family: 'Cinzel', Georgia, serif; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a7d68; }
+  #overlay .tile .tk { font-family: 'Cinzel', Georgia, serif; font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a7d68; }
   #overlay .tile .ti { height: 54px; display: flex; align-items: center; }
   #overlay .tile .ti svg { max-width: 150px; max-height: 54px; }
-  #overlay .tile b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; font-size: 15px; }
-  #overlay .tile .tc { font-size: 12px; font-style: italic; color: #8a7d68; }
+  #overlay .tile b { font-family: 'Cinzel', Georgia, serif; color: #f0e2c8; font-size: 18px; }
+  #overlay .tile .tc { font-size: 15px; font-style: italic; color: #8a7d68; }
   #overlay .confirm .controls { width: fit-content; margin: 6px auto 0; }
   @media (max-width: 760px) { #overlay .selmain { grid-template-columns: 1fr; } }
   @media (max-width: 640px) { #overlay .stats { grid-template-columns: 1fr; } #overlay .card { width: 100%; } }
@@ -1289,8 +1293,8 @@ const WEAPONS = {
     lines: ['Longest sword reach', 'Hits a little softer', 'Each hit you take breaks off a bigger piece of blade'] },
   short: { key: 'short', name: 'Short Sword', kind: 'sword', minLen: 0.25, maxLen: 1.2, width: 0.85, impact: 1.15, loss: 14, tip: 0.1,
     lines: ['Short reach', 'Hits a little harder', 'Each hit you take breaks off only a small piece'] },
-  mace: { key: 'mace', name: 'Mace', kind: 'mace', minLen: 0.7, maxLen: 0.9, impact: 2.2, minImpact: 1.0, loss: 14, tip: 0.3,
-    lines: ['Crushing hits: a gulper in one, a brute in two', 'Huge knockback and a ground-shaking thud', 'Loses spikes and power with every hit it takes', 'Medium reach'] },
+  mace: { key: 'mace', name: 'Mace', kind: 'mace', minLen: 0.82, maxLen: 0.95, impact: 2.2, minImpact: 1.0, loss: 14, tip: 0.2,
+    lines: ['Crushing hits: a gulper in one, a brute in two', 'Huge knockback and a ground-shaking thud', 'Gets thinner and weaker with every hit it takes', 'Short reach'] },
   whip: { key: 'whip', name: 'Whip', kind: 'whip', chunks: 10, chunkLen: 0.44, impact: 0.55, loss: 10, tip: 0.05,
     lines: ['Longest reach by far', 'Weakest hits', '10 links: each hit breaks one, each heal adds one'] },
 };
@@ -1309,43 +1313,78 @@ const weaponReach = () => ARM + GUARD + player.dispLen + weapon.tip;
 // ---- Weapon models (the sword model is built above; these join it in the hand) ----
 const tipAnchor = new THREE.Object3D();          // the business end of whatever weapon is held
 hand.add(tipAnchor);
-// Mace: a dark shaft with a spiked iron head and glowing flanges
-const maceGrp = new THREE.Group();
-hand.add(maceGrp);
-const maceShaftGeo = new THREE.CylinderGeometry(0.035, 0.042, 1, 8);
-maceShaftGeo.rotateX(Math.PI / 2);
-maceShaftGeo.translate(0, 0, -0.5);
-const maceShaft = new THREE.Mesh(maceShaftGeo, mDark);
-maceShaft.position.z = 0.12;
-maceGrp.add(maceShaft);
-// the mace's red parts have their own material, so their colour can drain away with its health
-const maceMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
-const maceHead = new THREE.Group();
-maceGrp.add(maceHead);
-maceHead.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 1), mSteel));
-for (let k = 0; k < 6; k++) {
-  const fl = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.36, 0.22), maceMat);
-  fl.rotation.z = k * Math.PI / 6;
-  maceHead.add(fl);
-}
-const maceSpikeGeo = new THREE.ConeGeometry(0.045, 0.16, 5);
-maceSpikeGeo.translate(0, 0.22, 0);
-const maceSpikes = [];
+// Mace: a big blunt club, a thick glowing stick that swells toward its end, bound with iron
+// bands and a few rounded studs. Its thickness is its health: every hit you take shaves
+// it thinner, and the last studs fall away.
+const CLUB_END_R = 0.17, CLUB_GRIP_R = 0.06;
+const clubBodyGeo = new THREE.CylinderGeometry(CLUB_END_R, CLUB_GRIP_R, 1, 10, 4);
 {
-  const dirs = new THREE.IcosahedronGeometry(1, 0).attributes.position, seen = [];
-  for (let i = 0; i < dirs.count; i++) {
-    const d = new THREE.Vector3(dirs.getX(i), dirs.getY(i), dirs.getZ(i)).normalize();
-    if (seen.some(s => s.distanceTo(d) < 0.01) || d.z > 0.8) continue;
-    seen.push(d);
-    const sp = new THREE.Mesh(maceSpikeGeo, maceMat);
-    sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
-    maceHead.add(sp);
-    maceSpikes.push(sp);
+  // knotty, uneven wood: nudge each ring of the stick in or out a little
+  const pos = clubBodyGeo.attributes.position, rnd = seeded(7, 3);
+  const bumps = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const key = Math.round(y * 100) + ':' + Math.round(Math.atan2(z, x) * 100);
+    let k = bumps[key];
+    if (k === undefined) k = bumps[key] = 0.88 + rnd() * 0.24;
+    if (Math.abs(y) < 0.499) { pos.setX(i, x * k); pos.setZ(i, z * k); }
   }
+  clubBodyGeo.computeVertexNormals();
 }
+clubBodyGeo.rotateX(-Math.PI / 2);        // thick end towards -z, away from the hand
+clubBodyGeo.translate(0, 0, -0.5);
+const clubCapGeo = new THREE.SphereGeometry(CLUB_END_R, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+clubCapGeo.rotateX(-Math.PI / 2);         // a rounded, blunt end
+const clubBandGeo = new THREE.TorusGeometry(1, 0.12, 5, 16);
+const clubStudGeo = new THREE.SphereGeometry(0.042, 7, 5);
+clubStudGeo.scale(1, 1, 0.6);
+const CLUB_STUDS = 8, CLUB_BANDS = [0.45, 0.8];
+function makeClub(mat) {
+  const g = new THREE.Group();
+  const grip = mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.3, 8), mLeather, 0, 0, 0.06);
+  grip.rotation.x = Math.PI / 2;
+  g.add(grip);
+  g.add(mesh(new THREE.SphereGeometry(0.06, 7, 5), mTrim, 0, 0, 0.22));     // pommel knob
+  const body = new THREE.Mesh(clubBodyGeo, mat);
+  body.position.z = -0.08;
+  g.add(body);
+  const end = new THREE.Group();          // the club's thick end: cap, studs and glow
+  g.add(end);
+  end.add(new THREE.Mesh(clubCapGeo, mat));
+  const studs = [];
+  for (let i = 0; i < CLUB_STUDS; i++) {
+    // rounded iron studs around the thick end, in two staggered rings
+    const a = i / CLUB_STUDS * Math.PI * 2, back = i % 2 ? 0.17 : 0.06;
+    const s = mesh(clubStudGeo, mSteel, Math.cos(a) * CLUB_END_R * 0.97, Math.sin(a) * CLUB_END_R * 0.97, back, false);
+    s.lookAt(Math.cos(a) * 2, Math.sin(a) * 2, back);
+    end.add(s);
+    studs.push(s);
+  }
+  const bands = CLUB_BANDS.map(() => { const b = mesh(clubBandGeo, mSteel, 0, 0, 0, false); g.add(b); return b; });
+  return { g, body, end, studs, bands };
+}
+// len: how far the stick reaches; k: health 0..1, which sets how thick it is
+function shapeClub(c, len, k) {
+  const thick = lerp(0.42, 1, k);
+  c.body.scale.set(thick, thick, len);
+  c.end.position.z = -0.08 - len;
+  c.end.scale.setScalar(thick);
+  const keep = Math.ceil(CLUB_STUDS * k);
+  c.studs.forEach((s, i) => { s.visible = i < keep; });
+  c.bands.forEach((b, i) => {
+    const f = CLUB_BANDS[i], r = lerp(CLUB_GRIP_R, CLUB_END_R, f) * thick * 1.02;
+    b.position.z = -0.08 - len * f;
+    b.scale.set(r, r, r);
+  });
+}
+// the mace's glowing parts have their own material, so their colour can drain away with its health
+const maceMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+const club = makeClub(maceMat);
+const maceGrp = club.g;
+hand.add(maceGrp);
 const maceGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xff2020, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
 maceGlow.scale.setScalar(0.9);
-maceHead.add(maceGlow);
+club.end.add(maceGlow);
 // Whip: a leather handle and a chain of glowing links. Each link is 10% of its health.
 const whipGrp = new THREE.Group();
 hand.add(whipGrp);
@@ -1380,9 +1419,10 @@ backMace.position.copy(backSword.position);
 backMace.rotation.copy(backSword.rotation);
 backMace.visible = false;
 torso.add(backMace);
-backMace.add(mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.95, 8), mDark, 0, 0.38, 0));
-backMace.add(mesh(new THREE.IcosahedronGeometry(0.14, 1), mSteel, 0, 0.9, 0));
-backMace.add(mesh(new THREE.OctahedronGeometry(0.1), bladeMat, 0, 0.9, 0.06, false));
+const backClub = makeClub(maceMat);
+backClub.g.rotation.x = Math.PI / 2;              // the club's thick end (its -z) points up the back
+backClub.g.position.y = -0.1;
+backMace.add(backClub.g);
 const backWhip = new THREE.Group();
 backWhip.position.set(0.36, -0.12, 0.08);
 backWhip.rotation.y = Math.PI / 2;
@@ -1396,7 +1436,7 @@ function applyWeaponLook() {
   bsBlade.scale.x = w; bsTip.scale.x = w;
 }
 
-// Mace spikes and whip links follow health; the whip droops when idle and trails a swing
+// The club's thickness and the whip's links follow health; the whip droops when idle and trails a swing
 function updateWeaponModel(len, ranged) {
   const p = player, kind = weapon.kind;
   swordGrp.visible = kind === 'sword' && !ranged;
@@ -1404,14 +1444,12 @@ function updateWeaponModel(len, ranged) {
   whipGrp.visible = kind === 'whip' && !ranged;
   backSword.visible = ranged && kind === 'sword';
   backMace.visible = ranged && kind === 'mace';
+  if (backMace.visible) shapeClub(backClub, len, clamp(p.hp / MAX_HP, 0, 1));
   backWhip.visible = ranged && kind === 'whip';
   tipAnchor.position.z = -(GUARD + len + weapon.tip * 0.5);
   if (kind === 'mace') {
-    maceShaft.scale.z = len;
-    maceHead.position.z = 0.12 - len - 0.08;           // head sits at the end of the shaft
-    tipAnchor.position.z = maceHead.position.z;
-    const keep = Math.ceil(maceSpikes.length * clamp(p.hp / MAX_HP, 0, 1));
-    maceSpikes.forEach((s, i) => { s.visible = i < keep; });
+    shapeClub(club, len, clamp(p.hp / MAX_HP, 0, 1));
+    tipAnchor.position.z = club.end.position.z;
     maceGlow.material.opacity = 0.03 + 0.62 * Math.pow(clamp(p.hp / MAX_HP, 0, 1), 1.5) + p.bladeFlash * 3;   // the glow dies out with its health
   } else if (kind === 'whip') {
     const n = Math.round(p.hp / (MAX_HP / weapon.chunks));
@@ -1520,7 +1558,12 @@ function buildShield(def) {
   mapCanvas = document.createElement('canvas');
   mapCanvas.width = mapCanvas.height = def.mapRes;
   mapTex = new THREE.CanvasTexture(mapCanvas);
-  const faceMat = new THREE.MeshBasicMaterial({ map: mapTex, fog: false, transparent: !!def.glass, opacity: def.glass ? 0.85 : 1 });
+  addShieldParts(shieldG, def, new THREE.MeshBasicMaterial({ map: mapTex, fog: false, transparent: !!def.glass, opacity: def.glass ? 0.85 : 1 }));
+  blotches = makeBlotches(def.mapRes);
+  mapTimer = 0;
+}
+// The shield's body and its map face (also used for the 3D model on the build screen)
+function addShieldParts(shieldG, def, faceMat) {
   if (def.shape === 'rect') {
     shieldG.add(mesh(new THREE.BoxGeometry(def.w + 0.1, def.h + 0.1, 0.03), mTrim, 0, 0, -0.03));
     shieldG.add(mesh(new THREE.BoxGeometry(def.w + 0.06, def.h + 0.06, 0.05), mShieldWood));
@@ -1541,8 +1584,6 @@ function buildShield(def) {
     shieldG.add(edges);
     shieldG.add(mesh(new THREE.CircleGeometry(def.r * 0.85, 6), faceMat, 0, 0, 0.018, false));
   }
-  blotches = makeBlotches(def.mapRes);
-  mapTimer = 0;
 }
 function drawShieldMap() {
   if (!mapCanvas) return;
@@ -1911,9 +1952,11 @@ function weaponIcon(key) {
   if (key === 'long') return sword(100, 1.2);
   if (key === 'short') return sword(58, 0.85);
   if (key === 'mace') {
-    let spikes = '';
-    for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; spikes += `<line x1="${120 + Math.cos(a) * 14}" y1="${25 + Math.sin(a) * 14}" x2="${120 + Math.cos(a) * 22}" y2="${25 + Math.sin(a) * 22}" stroke="${red}" stroke-width="4" stroke-linecap="round"/>`; }
-    return `<svg viewBox="0 0 160 50" width="150" height="48"><rect x="16" y="22" width="92" height="6" fill="${dark}"/>${spikes}<circle cx="120" cy="25" r="15" fill="#6a6f78"/><circle cx="120" cy="25" r="6" fill="${red}"/></svg>`;
+    // a thick blunt club: thin at the grip, swelling to a rounded end, with iron bands and studs
+    return `<svg viewBox="0 0 160 50" width="150" height="48"><circle cx="10" cy="25" r="5" fill="${gold}"/><rect x="14" y="21" width="22" height="8" rx="2" fill="#6a4a30"/>` +
+      `<path d="M36 20 L130 9 A16 16 0 0 1 130 41 L36 30 Z" fill="${red}"/>` +
+      `<path d="M84 15 L84 35 M118 11 L118 39" stroke="#6a6f78" stroke-width="4"/>` +
+      `<circle cx="132" cy="9" r="3.5" fill="#8a8f98"/><circle cx="146" cy="25" r="3.5" fill="#8a8f98"/><circle cx="132" cy="41" r="3.5" fill="#8a8f98"/></svg>`;
   }
   return `<svg viewBox="0 0 160 50" width="150" height="48"><rect x="6" y="21" width="24" height="8" rx="3" fill="#6a4a30"/>` +
     `<path d="M30 25 C 55 5, 70 45, 95 25 S 135 8, 154 22" stroke="${red}" stroke-width="5" fill="none" stroke-dasharray="11 3" stroke-linecap="round"/></svg>`;
@@ -1988,29 +2031,63 @@ const DETAIL = {
     nightmare: { tag: 'No mercy', blurb: 'A swarm that never lets up. Every mistake costs a piece of your weapon.',
       pros: [], cons: ['Enemies move 40% faster', 'Almost twice as many at once', 'Enemies have 70% more health', 'Hits you take break off 60% more (the whip loses 2 links)', 'Barely any warning before a strike', 'Almost no pause between strikes'] },
   },
+  // Equipment of one type is always judged on the same points, in the same order, so the
+  // choices compare line by line. Each trait: [point, text, true = pro / false = con].
+  // {placeholders} are filled in from the item's real numbers on the picked difficulty.
   weapon: {
-    long: { tag: 'Reach over power', blurb: 'A long blade that keeps the tide at arm\'s length. Every hit you take shortens it.',
-      pros: ['Longest sword reach', 'Strikes enemies before they reach you'], cons: ['Softer hits: {hits}', 'Each hit you take breaks off a piece of the blade'] },
-    short: { tag: 'Power over reach', blurb: 'A short, heavy blade for fighting up close. Every hit you take shortens it.',
-      pros: ['Hard hits: {hits}', 'Each hit you take breaks off only a small piece'], cons: ['Short reach: you have to get in close'] },
-    mace: { tag: 'Crushing weight', blurb: 'Every blow lands with a ground-shaking thud, but each hit you take knocks a spike off.',
-      pros: ['Crushing hits: {hits}', 'Huge knockback and a ground-shaking thud'], cons: ['Loses spikes and power with every hit you take', 'Medium reach'] },
-    whip: { tag: 'Reach for days', blurb: 'Ten glowing links: your health is exactly how many are left.',
-      pros: ['Longest reach by far', 'Your health is easy to read: 10 links', 'Each heal adds a whole link back'], cons: ['Weakest hits: {hits}', 'Each hit you take breaks a link'] },
+    long: { tag: 'Reach over power', traits: [
+      ['Reach', 'Long reach: {reach} m', true],
+      ['Power', 'Softer hits: {hits}', false],
+      ['Knockback', 'Normal knockback', false],
+      ['Wear', 'Each hit you take cuts {cut} m off the blade; gone after {lasts} hits', false]] },
+    short: { tag: 'Power over reach', traits: [
+      ['Reach', 'Short reach: {reach} m', false],
+      ['Power', 'Hard hits: {hits}', true],
+      ['Knockback', 'Normal knockback', false],
+      ['Wear', 'Each hit you take cuts only {cut} m off the blade; gone after {lasts} hits', true]] },
+    mace: { tag: 'Crushing weight', traits: [
+      ['Reach', 'Shortest reach: {reach} m', false],
+      ['Power', 'Crushing hits: {hits}', true],
+      ['Knockback', 'Huge knockback: sends enemies flying with a ground-shaking thud', true],
+      ['Wear', 'Each hit you take shaves the club thinner and its hits weaker; gone after {lasts} hits', false]] },
+    whip: { tag: 'Reach for days', traits: [
+      ['Reach', 'Longest reach: {reach} m', true],
+      ['Power', 'Weakest hits: {hits}', false],
+      ['Knockback', 'Normal knockback', false],
+      ['Wear', 'Each hit you take breaks a link ({cut} m of reach); gone after {lasts} hits', false],
+      ['Only the whip', 'Known in advance: one link is one hit, so you can always count exactly how many hits you have left', true]] },
   },
   shield: {
-    tower: { tag: 'A wall with a big map', blurb: 'A tall shield with a wide map on its face, slow to bring to bear.',
-      pros: ['Big map: wide range, shows enemy types', 'Takes 8 blocked hits or slams to black out', 'Widest ground slam'], cons: ['Slow to raise and lower', 'Weaker double jump'] },
-    round: { tag: 'Quick and light', blurb: 'A small shield that snaps up fast, with a small, simple map.',
-      pros: ['Quick to raise and lower', 'Full double jump'], cons: ['Small map: short range, plain dots', 'Blacks out after 4 blocked hits or slams', 'Small ground slam'] },
-    glass: { tag: 'Clear until it breaks', blurb: 'A crystal shield whose map stays perfectly clear, until anything hits it.',
-      pros: ['Clear map while it is whole', 'Rebuilds itself after a few seconds', 'Fastest to raise, full double jump'], cons: ['Shatters on any blocked hit or ground slam', 'No map at all while it is broken'] },
+    tower: { tag: 'A wall with a big map', traits: [
+      ['Map', 'Big map: {range} m range, shows enemy types', true],
+      ['Toughness', 'Blacks out only after {bhits} blocked hits or slams', true],
+      ['Raise', 'Slow to raise and lower', false],
+      ['Double jump', 'Weaker double jump', false],
+      ['Slam', 'Widest ground slam: {slam} m', true]] },
+    round: { tag: 'Quick and light', traits: [
+      ['Map', 'Small map: {range} m range, plain dots', false],
+      ['Toughness', 'Blacks out after {bhits} blocked hits or slams', false],
+      ['Raise', 'Quick to raise and lower', true],
+      ['Double jump', 'Full double jump', true],
+      ['Slam', 'Smallest ground slam: {slam} m', false]] },
+    glass: { tag: 'Clear until it breaks', traits: [
+      ['Map', 'Clear map: {range} m range, shows enemy types', true],
+      ['Toughness', 'Shatters on any blocked hit or slam; no map until it rebuilds ({rebuild} s)', false],
+      ['Raise', 'Fastest to raise and lower', true],
+      ['Double jump', 'Full double jump', true],
+      ['Slam', 'Medium ground slam: {slam} m', false]] },
   },
   combo: {
-    bolts: { tag: 'One bolt per kill', blurb: 'Your kill streak fills a quiver of lightning bolts to throw one at a time.',
-      pros: ['Every bolt kills whatever it hits', 'Long range, aimed exactly where you look', 'Spend as few or as many as you like'], cons: ['One kill per bolt', 'You move slower while aiming'] },
-    bomb: { tag: 'Everything at once', blurb: 'Your kill streak becomes a bomb over your head. Throw it, and its size sets the blast.',
-      pros: ['Kills everything inside the blast', 'Bigger streak, wider blast (up to 16 m)'], cons: ['Spends your whole streak in one throw', 'Short throw, and a fuse before it blows'] },
+    bolts: { tag: 'One bolt per kill', traits: [
+      ['Kills', 'One enemy per bolt, but every bolt kills', false],
+      ['Range', 'Long range, aimed exactly where you look', true],
+      ['Spending', 'Throw one at a time and keep the rest', true],
+      ['Using it', 'You move slower while aiming', false]] },
+    bomb: { tag: 'Everything at once', traits: [
+      ['Kills', 'Everything inside the blast; a bigger streak makes it wider (up to 16 m)', true],
+      ['Range', 'Short throw: lands {throw} m ahead', false],
+      ['Spending', 'Spends your whole streak in one throw', false],
+      ['Using it', 'A short fuse before it blows', false]] },
   },
 };
 const COMBO_NOTE = 'A combo starts at two kills in a row. Getting hit resets it. Hold F to spend it mending your shield instead.';
@@ -2045,13 +2122,168 @@ function hitsText(w) {
   const n = T => Math.ceil((100 * pick.diff.hp - 0.5) / (w.impact * T.taken * 100));
   return `darter in ${n(SKITTER)}, gulper in ${n(DUSKTOAD)}, brute in ${n(HUSK)} (on ${pick.diff.name})`;
 }
+// The real numbers behind each {placeholder} in the traits, on the difficulty already picked
+function fillTraitText(kind, v, text) {
+  const links = Math.max(1, Math.round(pick.diff.dmg));
+  const nums = {};
+  if (kind === 'weapon') {
+    const whip = v.kind === 'whip';
+    nums.hits = hitsText(v);
+    nums.reach = (ARM + GUARD + (whip ? v.chunks * v.chunkLen : v.maxLen) + v.tip).toFixed(1);
+    nums.cut = whip ? (v.chunkLen * links).toFixed(2) : ((v.maxLen - v.minLen) * v.loss * pick.diff.dmg / 100).toFixed(2);
+    nums.lasts = whip ? Math.ceil(v.chunks / links) : Math.ceil(100 / (v.loss * pick.diff.dmg) - 1e-9);
+  } else if (kind === 'shield') {
+    nums.range = v.mapRange; nums.slam = v.slamR; nums.bhits = v.hits; nums.rebuild = settings.glassRebuild;
+  } else {
+    nums.throw = BOMB_THROW;
+  }
+  return text.replace(/\{(\w+)\}/g, (m, k) => nums[k] !== undefined ? nums[k] : m);
+}
 function detailHTML(st, v) {
   const d = DETAIL[st.kind][v.key];
-  const li = (arr, cls) => arr.map(x => `<li class="${cls}">${x.replace('{hits}', hitsText(v))}</li>`).join('');
+  if (d.traits) {
+    // equipment: its 3D model on top, then the same points for every item of its type, split into pros and cons
+    const li = pro => d.traits.filter(t => t[2] === pro).map(t => `<li class="${pro ? 'pro' : 'con'}"><em>${t[0]}</em>${fillTraitText(st.kind, v, t[1])}</li>`).join('');
+    const pros = li(true), cons = li(false);
+    return `<div class="big pvbox">${st.icon(v)}</div><h3>${v.name}</h3><p class="tag">${d.tag}</p>` +
+      (pros ? `<div class="pc"><b>Pros</b><ul>${pros}</ul></div>` : '') +
+      (cons ? `<div class="pc"><b>Cons</b><ul>${cons}</ul></div>` : '') +
+      (st.kind === 'combo' ? `<p class="note">${COMBO_NOTE}</p>` : '');
+  }
+  const li = (arr, cls) => arr.map(x => `<li class="${cls}">${x}</li>`).join('');
   return `<div class="big">${st.icon(v)}</div><h3>${v.name}</h3><p class="tag">${d.tag}</p><p class="blurb">${d.blurb}</p>` +
     (d.pros.length ? `<div class="pc"><b>Pros</b><ul>${li(d.pros, 'pro')}</ul></div>` : '') +
-    (d.cons.length ? `<div class="pc"><b>Cons</b><ul>${li(d.cons, 'con')}</ul></div>` : '') +
-    (st.kind === 'combo' ? `<p class="note">${COMBO_NOTE}</p>` : '');
+    (d.cons.length ? `<div class="pc"><b>Cons</b><ul>${li(d.cons, 'con')}</ul></div>` : '');
+}
+
+// ---- 3D models of the equipment, turning slowly on the build screens ----
+// A small second renderer with its own scene; each model is built once and kept.
+const PV_W = 440, PV_H = 210;
+const pv = { renderer: null, scene: null, cam: null, cur: null, cache: {}, t: 0, failed: false };
+function pvInit() {
+  try {
+    pv.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  } catch (e) { pv.failed = true; return; }
+  pv.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  pv.renderer.setSize(PV_W, PV_H, false);
+  pv.renderer.setClearColor(0x000000, 0);
+  pv.renderer.domElement.className = 'pv';
+  pv.scene = new THREE.Scene();
+  pv.scene.add(new THREE.HemisphereLight(0xfff0dc, 0x2a1c22, 1.3));
+  const keyL = new THREE.DirectionalLight(0xffe0c0, 1.3);
+  keyL.position.set(2, 3, 4);
+  const rimL = new THREE.DirectionalLight(0xff6050, 0.7);
+  rimL.position.set(-3, 1, -2);
+  pv.scene.add(keyL, rimL);
+  pv.cam = new THREE.PerspectiveCamera(28, PV_W / PV_H, 0.1, 50);
+  pv.cam.position.set(0, 0.5, 6);
+  pv.cam.lookAt(0, 0, 0);
+}
+function pvSwap(obj, map) { obj.traverse(o => { if (o.material && map.has(o.material)) o.material = map.get(o.material); }); }
+// A still map for the shield's face: rings, the dotted way to the flag, a few enemies and you
+function pvMapTexture(def) {
+  const c = document.createElement('canvas'), S = 256, C = S / 2, R = S * 0.46;
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = def.glass ? 'rgba(10,30,40,0.55)' : '#170b0d';
+  g.fillRect(0, 0, S, S);
+  g.strokeStyle = def.glass ? 'rgba(190,240,255,0.3)' : 'rgba(255,110,90,0.22)';
+  g.lineWidth = 2;
+  for (const k of [0.33, 0.66, 1]) { g.beginPath(); g.arc(C, C, R * k, 0, Math.PI * 2); g.stroke(); }
+  g.setLineDash([9, 6]); g.strokeStyle = 'rgba(255,215,90,0.9)'; g.lineWidth = 5;
+  g.beginPath(); g.moveTo(C, C); g.lineTo(C + R * 0.55, C - R * 0.6); g.stroke(); g.setLineDash([]);
+  const dots = [[-0.5, -0.3, '#ffa040'], [0.3, 0.45, '#9cff50'], [-0.25, 0.55, '#c070ff'], [0.6, 0.1, '#ffa040'], [-0.65, 0.2, '#ff1a1a']];
+  for (const [x, y, col] of dots) { g.fillStyle = def.colors ? col : '#ff5a46'; g.beginPath(); g.arc(C + x * R, C + y * R, S * 0.03, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#f0e2c8';
+  g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 11, C + 10); g.lineTo(C - 11, C + 10); g.fill();
+  return new THREE.CanvasTexture(c);
+}
+// Build the model for one item, from the same parts the fighter carries in the game
+function pvBuild(kind, v) {
+  const red = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  const model = new THREE.Group(), holder = new THREE.Group(), pivot = new THREE.Group();
+  holder.add(model); pivot.add(holder);
+  if (kind === 'weapon') {
+    if (v.kind === 'sword') {
+      const m = swordGrp.clone(true);
+      const glow = glowMat.clone(); glow.opacity = 0.8;
+      pvSwap(m, new Map([[bladeMat, red], [glowMat, glow]]));
+      const part = o => m.children[swordGrp.children.indexOf(o)];
+      part(bladeG).scale.set(v.width, 1, v.maxLen);
+      const tg = part(tipG);
+      tg.position.z = -(GUARD + v.maxLen); tg.scale.x = v.width;
+      tg.children[0].visible = true; tg.children[1].visible = false;   // whole, pointed tip
+      part(crossguard).scale.x = v.width;
+      m.visible = true;
+      model.add(m);
+    } else if (v.kind === 'mace') {
+      const c = makeClub(red);
+      shapeClub(c, v.maxLen, 1);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xff3020, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+      glow.scale.setScalar(0.8);
+      c.end.add(glow);
+      model.add(c.g);
+    } else {
+      const m = whipGrp.clone(true);
+      pvSwap(m, new Map([[bladeMat, red]]));
+      m.visible = true;
+      // lay the links out in a gentle S-curve so every one shows
+      let s = m.children.find(o => o.type === 'Group'), i = 0;
+      while (s) {
+        s.visible = true;
+        s.position.set(0, 0, i === 0 ? -0.2 : -WEAPONS.whip.chunkLen);
+        s.quaternion.identity();
+        s.rotation.x = i === 0 ? 0 : 0.22 * Math.sin(i * 0.8 + 0.6);
+        s = s.children.find(o => o.type === 'Group'); i++;
+      }
+      model.add(m);
+    }
+    model.rotation.y = -Math.PI / 2;     // the weapon lies across the card, its end to the right
+    holder.rotation.z = 0.32;            // tilted up a little
+  } else if (kind === 'shield') {
+    addShieldParts(model, v, new THREE.MeshBasicMaterial({ map: pvMapTexture(v), transparent: !!v.glass, opacity: v.glass ? 0.85 : 1 }));
+  } else if (v.key === 'bolts') {
+    const q = quiver.clone(true);
+    q.visible = true;
+    q.position.set(0, 0, 0);
+    q.rotation.set(0, 0, 0.18);
+    quiverBolts.forEach((b, i) => { q.children[quiver.children.indexOf(b)].visible = i < 12; });
+    const qg = q.children[quiver.children.indexOf(quiverGlow)];
+    qg.material = quiverGlow.material.clone(); qg.material.opacity = 0.4; qg.scale.setScalar(0.8);
+    model.add(q);
+  } else {
+    const b = makeBomb();
+    paintBombNumber(b, 12);
+    model.add(b.g);
+  }
+  // centre it and scale it to fill the card
+  pivot.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+  holder.position.sub(mid);
+  pivot.scale.setScalar(Math.min(4.6 / Math.max(size.x, 0.01), 2.3 / Math.max(size.y, 0.01)));
+  pivot.userData.spin = kind === 'combo' && v.key === 'bomb';
+  return pivot;
+}
+// Put the model of `v` into the card's picture box (the drawing stays if WebGL can't start)
+function pvShow(box, kind, v) {
+  if (!box) return;
+  if (!pv.renderer && !pv.failed) pvInit();
+  if (pv.failed) return;
+  const id = kind + ':' + v.key;
+  if (!pv.cache[id]) pv.cache[id] = pvBuild(kind, v);
+  if (pv.cur) pv.scene.remove(pv.cur);
+  pv.cur = pv.cache[id];
+  pv.scene.add(pv.cur);
+  pv.t = 0;
+  box.innerHTML = '';
+  box.appendChild(pv.renderer.domElement);
+  pvRender(0);
+}
+function pvRender(dt) {
+  if (!pv.cur || !pv.renderer.domElement.isConnected) return;
+  pv.t += dt;
+  pv.cur.rotation.y = pv.cur.userData.spin ? pv.t * 0.8 : Math.sin(pv.t * 0.7) * 0.6;
+  pv.renderer.render(pv.scene, pv.cam);
 }
 function showSelection() {
   if (selStep >= STEPS.length) { showConfirm(); return; }
@@ -2068,11 +2300,13 @@ function showSelection() {
   showOverlay(html);
   hud.overlay.classList.add('interactive');
   const ov = hud.overlay;
+  pvShow(ov.querySelector('.detail .pvbox'), st.kind, cur);
   ov.querySelectorAll('.opt').forEach(el => el.addEventListener('click', () => {
     const v = st.list().find(x => x.key === el.dataset.key);
     st.set(v);
     ov.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o === el));
     ov.querySelector('.detail').innerHTML = detailHTML(st, v);
+    pvShow(ov.querySelector('.detail .pvbox'), st.kind, v);
     ov.querySelector(`.chip[data-step="${selStep}"] .cv`).textContent = v.name;
     hookSecret(ov);
   }));
@@ -2164,8 +2398,12 @@ function saveRunToLog() {
     avgSecBetweenAttacks: s.attacks > 1 ? r2((s.lastAttack - s.firstAttack) / (s.attacks - 1)) : null,
     attacks: s.attacks,
     groundSlams: s.slams,
+    // the full build picked for this run, so every other stat can be compared against it
     difficulty: diff.name,
+    weapon: weapon.name,
+    shield: shieldDef.name,
     comboPower: COMBOS[comboMode].name,
+    build: [diff.name, weapon.name, shieldDef.name, COMBOS[comboMode].name].join(' · '),
     boltsThrown: s.arrows,
     maxBoltsBetweenComboResets: s.maxArrowsStreak,
     comboBombs: s.bombs,
@@ -2201,7 +2439,8 @@ function showDeathScreen() {
     ['Survived', fmtTime(elapsed)], ['Rounds survived', done.length],
     ['Enemies killed', kills], ['Max combo', bestCombo],
     ['Avg. time between attacks', avg], ['Ground slams', s.slams],
-    ['Difficulty', diff.name], ['Combo power', COMBOS[comboMode].name],
+    ['Difficulty', diff.name], ['Weapon', weapon.name],
+    ['Shield', shieldDef.name], ['Combo power', COMBOS[comboMode].name],
     ['Lightning/bomb use', (comboMode === 'bomb' ? s.bombs + (s.bombs === 1 ? ' bomb' : ' bombs') : s.arrows + (s.arrows === 1 ? ' bolt' : ' bolts')) + ' · ' + s.mends + (s.mends === 1 ? ' shield fix' : ' shield fixes')],
     ['Times the shield was raised', s.shieldUses], ['Hits taken on the shield', s.shieldHits],
     ['Worst map loss', pct(s.maxObscure)], ['Times the glass shield shattered', s.glassBreaks],
@@ -3586,6 +3825,7 @@ function frame(now) {
   frameDt = dt;
   update(dt);
   render();
+  if (state === 'select') pvRender(realDt < 0.25 ? realDt : 0);   // the turning model on the build screen
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
