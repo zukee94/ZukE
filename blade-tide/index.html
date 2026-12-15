@@ -110,7 +110,9 @@
   #overlay .detail li.con::before { content: '\2212'; position: absolute; left: 4px; font-weight: 700; color: #ff5a46; }
   #overlay .detail .big.pvbox { height: 200px; margin: -4px 0 6px; border-radius: 8px; background: radial-gradient(ellipse at center, rgba(90, 30, 30, 0.35) 0%, rgba(0, 0, 0, 0) 70%); }
   #overlay .detail .big.pvbox canvas { width: 420px; max-width: 100%; height: auto; max-height: 200px; }
-  #overlay .detail .pvbox ~ .pc li { display: flex; align-items: baseline; }
+  #overlay .detail .pc li { display: flex; align-items: baseline; }
+  #overlay .detail li.norm { color: #a8987e; }
+  #overlay .detail li.norm::before { content: '\2022'; position: absolute; left: 6px; color: #8a7d68; }
   #overlay .detail li em { flex-shrink: 0; display: inline-block; width: 124px; margin-right: 8px; font-style: normal; font-family: 'Cinzel', Georgia, serif; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: #9a8d78; }
   #overlay .detail .note { margin: 12px 0 0; font-size: 17px; font-style: italic; color: #9a8d78; }
   #overlay .nav { display: flex; justify-content: center; gap: 14px; margin-top: 16px; }
@@ -2021,72 +2023,92 @@ function diffIcon(d) {
 
 // ---- Full detail for each choice: shown big on the right of each selection screen ----
 const DETAIL = {
+  // Every choice of one type is judged on the same points, in the same order, so they compare
+  // line by line. Each trait: [point, text, true = pro / false = con / null = normal].
+  // The wording stays loose on purpose: no exact numbers, the player finds those out by playing.
   diff: {
-    easy: { tag: 'A gentler tide', blurb: 'For learning the weapons and the map without being swarmed.',
-      pros: ['Enemies move 25% slower', 'About 40% fewer of them at once', 'Enemies have 25% less health', 'Hits you take break off 30% less', 'Half again as long to see each strike coming', 'Long pauses between strikes'], cons: [] },
-    normal: { tag: 'The tide as intended', blurb: 'The game as it was designed: the tide speeds up and thickens the longer you survive.',
-      pros: ['Standard speed, numbers and timing'], cons: [] },
-    hard: { tag: 'Faster, thicker, meaner', blurb: 'Enemies close in quicker, in bigger packs, and strike with less warning.',
-      pros: [], cons: ['Enemies move 20% faster', '40% more of them at once', 'Enemies have 35% more health', 'Hits you take break off 30% more', 'A quarter less warning before each strike', 'Short pauses between strikes'] },
-    nightmare: { tag: 'No mercy', blurb: 'A swarm that never lets up. Every mistake costs a piece of your weapon.',
-      pros: [], cons: ['Enemies move 40% faster', 'Almost twice as many at once', 'Enemies have 70% more health', 'Hits you take break off 60% more (the whip loses 2 links)', 'Barely any warning before a strike', 'Almost no pause between strikes'] },
+    easy: { tag: 'A gentler tide', traits: [
+      ['Speed', 'Slower enemies', true],
+      ['Numbers', 'Fewer of them', true],
+      ['Toughness', 'Enemies fall quicker', true],
+      ['Damage', 'Their hits break off less', true],
+      ['Warning', 'Plenty of time to see each strike coming', true],
+      ['Pace', 'Long pauses between strikes', true]] },
+    normal: { tag: 'The tide as intended', traits: [
+      ['Speed', 'Normal', null],
+      ['Numbers', 'Normal', null],
+      ['Toughness', 'Normal', null],
+      ['Damage', 'Normal', null],
+      ['Warning', 'Normal', null],
+      ['Pace', 'Normal', null]] },
+    hard: { tag: 'Faster, thicker, meaner', traits: [
+      ['Speed', 'Faster enemies', false],
+      ['Numbers', 'More of them', false],
+      ['Toughness', 'Enemies take more to bring down', false],
+      ['Damage', 'Their hits break off more', false],
+      ['Warning', 'Less warning before each strike', false],
+      ['Pace', 'Short pauses between strikes', false]] },
+    nightmare: { tag: 'No mercy', traits: [
+      ['Speed', 'Much faster enemies', false],
+      ['Numbers', 'Swarms of them', false],
+      ['Toughness', 'Enemies take far more to bring down', false],
+      ['Damage', 'Their hits break off much more', false],
+      ['Warning', 'Barely any warning', false],
+      ['Pace', 'Almost no pause between strikes', false]] },
   },
-  // Equipment of one type is always judged on the same points, in the same order, so the
-  // choices compare line by line. Each trait: [point, text, true = pro / false = con].
-  // {placeholders} are filled in from the item's real numbers on the picked difficulty.
   weapon: {
     long: { tag: 'Reach over power', traits: [
-      ['Reach', 'Long reach: {reach} m', true],
-      ['Power', 'Softer hits: {hits}', false],
-      ['Knockback', 'Normal knockback', false],
-      ['Wear', 'Each hit you take cuts {cut} m off the blade; gone after {lasts} hits', false]] },
+      ['Reach', 'Long', true],
+      ['Power', 'Light hits', false],
+      ['Knockback', 'Normal', null],
+      ['Wear', 'Each hit you take shortens the blade a lot', false]] },
     short: { tag: 'Power over reach', traits: [
-      ['Reach', 'Short reach: {reach} m', false],
-      ['Power', 'Hard hits: {hits}', true],
-      ['Knockback', 'Normal knockback', false],
-      ['Wear', 'Each hit you take cuts only {cut} m off the blade; gone after {lasts} hits', true]] },
+      ['Reach', 'Short', false],
+      ['Power', 'Heavy hits', true],
+      ['Knockback', 'Normal', null],
+      ['Wear', 'Each hit you take shortens the blade only a little', true]] },
     mace: { tag: 'Crushing weight', traits: [
-      ['Reach', 'Shortest reach: {reach} m', false],
-      ['Power', 'Crushing hits: {hits}', true],
-      ['Knockback', 'Huge knockback: sends enemies flying with a ground-shaking thud', true],
-      ['Wear', 'Each hit you take shaves the club thinner and its hits weaker; gone after {lasts} hits', false]] },
+      ['Reach', 'Very short', false],
+      ['Power', 'Crushing hits', true],
+      ['Knockback', 'Huge: sends enemies flying', true],
+      ['Wear', 'Each hit you take thins the club and weakens its blows', false]] },
     whip: { tag: 'Reach for days', traits: [
-      ['Reach', 'Longest reach: {reach} m', true],
-      ['Power', 'Weakest hits: {hits}', false],
-      ['Knockback', 'Normal knockback', false],
-      ['Wear', 'Each hit you take breaks a link ({cut} m of reach); gone after {lasts} hits', false],
-      ['Only the whip', 'Known in advance: one link is one hit, so you can always count exactly how many hits you have left', true]] },
+      ['Reach', 'Longest by far', true],
+      ['Power', 'The weakest hits', false],
+      ['Knockback', 'Normal', null],
+      ['Wear', 'Each hit you take breaks off a link', false],
+      ['Only the whip', 'You always know exactly how many hits you have left', true]] },
   },
   shield: {
     tower: { tag: 'A wall with a big map', traits: [
-      ['Map', 'Big map: {range} m range, shows enemy types', true],
-      ['Toughness', 'Blacks out only after {bhits} blocked hits or slams', true],
-      ['Raise', 'Slow to raise and lower', false],
-      ['Double jump', 'Weaker double jump', false],
-      ['Slam', 'Widest ground slam: {slam} m', true]] },
+      ['Map', 'Big, shows enemy types', true],
+      ['Toughness', 'Takes many hits before it blacks out', true],
+      ['Raise', 'Slow', false],
+      ['Double jump', 'Weaker', false],
+      ['Slam', 'Wide', true]] },
     round: { tag: 'Quick and light', traits: [
-      ['Map', 'Small map: {range} m range, plain dots', false],
-      ['Toughness', 'Blacks out after {bhits} blocked hits or slams', false],
-      ['Raise', 'Quick to raise and lower', true],
-      ['Double jump', 'Full double jump', true],
-      ['Slam', 'Smallest ground slam: {slam} m', false]] },
+      ['Map', 'Small, plain dots', false],
+      ['Toughness', 'Blacks out after a few hits', false],
+      ['Raise', 'Quick', true],
+      ['Double jump', 'Normal', null],
+      ['Slam', 'Small', false]] },
     glass: { tag: 'Clear until it breaks', traits: [
-      ['Map', 'Clear map: {range} m range, shows enemy types', true],
-      ['Toughness', 'Shatters on any blocked hit or slam; no map until it rebuilds ({rebuild} s)', false],
-      ['Raise', 'Fastest to raise and lower', true],
-      ['Double jump', 'Full double jump', true],
-      ['Slam', 'Medium ground slam: {slam} m', false]] },
+      ['Map', 'Crystal clear, shows enemy types', true],
+      ['Toughness', 'Shatters on any hit, then slowly rebuilds itself', false],
+      ['Raise', 'Fastest', true],
+      ['Double jump', 'Normal', null],
+      ['Slam', 'Normal', null]] },
   },
   combo: {
     bolts: { tag: 'One bolt per kill', traits: [
-      ['Kills', 'One enemy per bolt, but every bolt kills', false],
-      ['Range', 'Long range, aimed exactly where you look', true],
-      ['Spending', 'Throw one at a time and keep the rest', true],
+      ['Kills', 'One enemy per bolt', false],
+      ['Range', 'Long, aimed where you look', true],
+      ['Spending', 'One at a time, keep the rest', true],
       ['Using it', 'You move slower while aiming', false]] },
     bomb: { tag: 'Everything at once', traits: [
-      ['Kills', 'Everything inside the blast; a bigger streak makes it wider (up to 16 m)', true],
-      ['Range', 'Short throw: lands {throw} m ahead', false],
-      ['Spending', 'Spends your whole streak in one throw', false],
+      ['Kills', 'Everything in the blast; a bigger streak, a bigger blast', true],
+      ['Range', 'A short throw', false],
+      ['Spending', 'Your whole streak at once', false],
       ['Using it', 'A short fuse before it blows', false]] },
   },
 };
@@ -2117,43 +2139,17 @@ function buildBar() {
   }).join('<span class="arrow">&rsaquo;</span>') +
     `<span class="arrow">&rsaquo;</span><button type="button" class="chip ${selStep >= STEPS.length ? 'cur' : 'todo'}" data-step="${STEPS.length}" disabled><span class="cn">5. Confirm</span><span class="cv">Controls</span></button></div>`;
 }
-// Hits a weapon needs to kill each enemy at full strength, on the difficulty already picked
-function hitsText(w) {
-  const n = T => Math.ceil((100 * pick.diff.hp - 0.5) / (w.impact * T.taken * 100));
-  return `darter in ${n(SKITTER)}, gulper in ${n(DUSKTOAD)}, brute in ${n(HUSK)} (on ${pick.diff.name})`;
-}
-// The real numbers behind each {placeholder} in the traits, on the difficulty already picked
-function fillTraitText(kind, v, text) {
-  const links = Math.max(1, Math.round(pick.diff.dmg));
-  const nums = {};
-  if (kind === 'weapon') {
-    const whip = v.kind === 'whip';
-    nums.hits = hitsText(v);
-    nums.reach = (ARM + GUARD + (whip ? v.chunks * v.chunkLen : v.maxLen) + v.tip).toFixed(1);
-    nums.cut = whip ? (v.chunkLen * links).toFixed(2) : ((v.maxLen - v.minLen) * v.loss * pick.diff.dmg / 100).toFixed(2);
-    nums.lasts = whip ? Math.ceil(v.chunks / links) : Math.ceil(100 / (v.loss * pick.diff.dmg) - 1e-9);
-  } else if (kind === 'shield') {
-    nums.range = v.mapRange; nums.slam = v.slamR; nums.bhits = v.hits; nums.rebuild = settings.glassRebuild;
-  } else {
-    nums.throw = BOMB_THROW;
-  }
-  return text.replace(/\{(\w+)\}/g, (m, k) => nums[k] !== undefined ? nums[k] : m);
-}
 function detailHTML(st, v) {
   const d = DETAIL[st.kind][v.key];
-  if (d.traits) {
-    // equipment: its 3D model on top, then the same points for every item of its type, split into pros and cons
-    const li = pro => d.traits.filter(t => t[2] === pro).map(t => `<li class="${pro ? 'pro' : 'con'}"><em>${t[0]}</em>${fillTraitText(st.kind, v, t[1])}</li>`).join('');
-    const pros = li(true), cons = li(false);
-    return `<div class="big pvbox">${st.icon(v)}</div><h3>${v.name}</h3><p class="tag">${d.tag}</p>` +
-      (pros ? `<div class="pc"><b>Pros</b><ul>${pros}</ul></div>` : '') +
-      (cons ? `<div class="pc"><b>Cons</b><ul>${cons}</ul></div>` : '') +
-      (st.kind === 'combo' ? `<p class="note">${COMBO_NOTE}</p>` : '');
-  }
-  const li = (arr, cls) => arr.map(x => `<li class="${cls}">${x}</li>`).join('');
-  return `<div class="big">${st.icon(v)}</div><h3>${v.name}</h3><p class="tag">${d.tag}</p><p class="blurb">${d.blurb}</p>` +
-    (d.pros.length ? `<div class="pc"><b>Pros</b><ul>${li(d.pros, 'pro')}</ul></div>` : '') +
-    (d.cons.length ? `<div class="pc"><b>Cons</b><ul>${li(d.cons, 'con')}</ul></div>` : '');
+  // the picture (a 3D model for equipment, the skull for difficulty), then the same points for
+  // every choice of this type: pros, cons, and the points where it is just normal
+  const li = (want, cls) => d.traits.filter(t => t[2] === want).map(t => `<li class="${cls}"><em>${t[0]}</em>${t[1]}</li>`).join('');
+  const pros = li(true, 'pro'), cons = li(false, 'con'), norm = li(null, 'norm');
+  return `<div class="big${st.kind === 'diff' ? '' : ' pvbox'}">${st.icon(v)}</div><h3>${v.name}</h3><p class="tag">${d.tag}</p>` +
+    (pros ? `<div class="pc"><b>Pros</b><ul>${pros}</ul></div>` : '') +
+    (cons ? `<div class="pc"><b>Cons</b><ul>${cons}</ul></div>` : '') +
+    (norm ? `<div class="pc"><b>Normal</b><ul>${norm}</ul></div>` : '') +
+    (st.kind === 'combo' ? `<p class="note">${COMBO_NOTE}</p>` : '');
 }
 
 // ---- 3D models of the equipment, turning slowly on the build screens ----
