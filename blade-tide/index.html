@@ -1752,9 +1752,10 @@ function breakGlass() {
   burst(tmpV.x, tmpV.y, tmpV.z, 0xbff4ff, 22, 5, shardGeo);
 }
 // Ground slam poses (torso space): grabbed off the back and lifted overhead, map still facing
-// you, then driven edge-first into the ground at your side, so the map visibly gets scuffed
-const SLAM_OVER = new THREE.Vector3(-0.12, 1.05, 0.2), SLAM_MID = new THREE.Vector3(-0.55, 0.35, -0.35);
-const SLAM_PLANT = new THREE.Vector3(-0.8, -0.22, -0.2);   // beside you on the left, so you see it hit
+// you, then smashed down flat, face-down onto the ground right in front of you, so the map hits the dirt
+const SLAM_OVER = new THREE.Vector3(-0.05, 1.05, 0.15), SLAM_MID = new THREE.Vector3(-0.35, 0.3, -0.7);
+const SLAM_PLANT = new THREE.Vector3(-0.6, -0.36, -1.0);    // lying flat on the ground just ahead and to the left, where the camera sees it
+const SLAM_FLAT = Math.PI / 2 + 0.33;                        // tipped forward until the map faces the ground (allowing for the body's lean)
 const _sv = new THREE.Vector3();
 // 0 = on the back, 1 = overhead, 2 = coming down in front, 3 = planted in the ground
 function slamPose() {
@@ -1778,15 +1779,15 @@ function placeShield() {
     const returning = p.heavy.phase === 'slammed';
     if (returning) {
       // pulled out of the ground and swung back over the shoulder onto the back
-      if (s > 1.5) { const k = (3 - s) / 1.5; shieldG.position.lerpVectors(SLAM_PLANT, SLAM_OVER, k); shieldG.rotation.set(0.35, lerp(0.3, 0, k), lerp(0.1, 0, k)); }
+      if (s > 1.5) { const k = (3 - s) / 1.5; shieldG.position.lerpVectors(SLAM_PLANT, SLAM_OVER, k); shieldG.rotation.set(lerp(SLAM_FLAT, 0.35, k), 0, 0); }
       else { const k = 1 - s / 1.5; shieldG.position.lerpVectors(SLAM_OVER, SHIELD_BACK, k); shieldG.rotation.set(lerp(0.35, 0, k), 0, 0); }
     } else if (s <= 1) {
       shieldG.position.lerpVectors(SHIELD_BACK, SLAM_OVER, s);
-      shieldG.rotation.set(0.35 * s, 0, 0.3 * Math.sin(s * Math.PI));
+      shieldG.rotation.set(0.35 * s, 0, 0);
     } else {
-      const k = s - 1;   // held overhead through the dive, then swung down in front
+      const k = s - 1;   // held overhead through the dive, then brought down in front, tipping face-down
       shieldG.position.lerpVectors(SLAM_OVER, SLAM_MID, k);
-      shieldG.rotation.set(0.35, 0.3 * k, 0.1 * k);
+      shieldG.rotation.set(lerp(0.35, SLAM_FLAT * 0.8, k), 0, 0);
     }
   }
   return b;
@@ -2290,7 +2291,7 @@ function pvBuild(kind, v) {
   const box = new THREE.Box3().setFromObject(holder), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
   holder.position.sub(mid);
   pivot.scale.setScalar(Math.min(4.6 / Math.max(size.x, 0.01), 2.3 / Math.max(size.y, 0.01)));
-  if (pivot.userData.bomb) { holder.position.set(0, -0.3, 0); pivot.scale.setScalar(1.35); }   // the number, with room around it for its lightning
+  if (pivot.userData.bomb) { holder.position.set(0, 0, 0); pivot.scale.setScalar(2.2); }   // the lightning number, centred
   return pivot;
 }
 // Put the model of `v` into the card's picture box (the drawing stays if WebGL can't start)
@@ -2311,7 +2312,7 @@ function pvShow(box, kind, v) {
 function pvRender(dt) {
   if (!pv.cur || !pv.renderer.domElement.isConnected) return;
   pv.t += dt;
-  if (pv.cur.userData.bomb) energizeBomb(pv.cur.userData.bomb, 12);   // lightning crackles off the number
+  if (pv.cur.userData.bomb) energizeBomb(pv.cur.userData.bomb);   // the lightning digits crackle
   else pv.cur.rotation.y = Math.sin(pv.t * 0.7) * 0.6;
   pv.renderer.render(pv.scene, pv.cam);
 }
@@ -2719,78 +2720,78 @@ const BOMB_R0 = 2.5, BOMB_PER = 0.9, BOMB_MAX = 16;
 const BOMB_GRAB = 0.14, BOMB_FLIGHT = 0.5, BOMB_FUSE = 0.65, BOMB_THROW = 4.5, BOMB_ARM = 0.42;
 const bombRadius = n => Math.min(BOMB_MAX, BOMB_R0 + n * BOMB_PER);
 const bombScale = n => 0.8 + Math.min(1.4, n * 0.07);
-// The Combo Bomb is nothing but its number, hovering over your head. The bigger the streak, the
-// more lightning it throws off: more arcs, longer, forking further and flickering harder, and
-// the number itself heats from gold through red to white-hot. Throw it and the number flies.
-const BOMB_ARCS = 10, ARC_PTS = 9;
-const arcCoreMat = new THREE.LineBasicMaterial({ color: 0xfff6d0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false });
-const arcGlowMat = new THREE.LineBasicMaterial({ color: 0xffc830, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false });
+// The Combo Bomb is nothing but its number, written in lightning: each digit is a few strokes
+// redrawn as jagged, crackling bolts every frame. It hovers over your head and grows with the
+// streak. Throw it and the number itself flies.
+const DIGIT_STROKES = (() => {
+  const TL = [0, 1.6], TR = [1, 1.6], ML = [0, 0.8], MR = [1, 0.8], BL = [0, 0], BR = [1, 0];
+  return {
+    0: [[TL, TR, BR, BL, TL]],
+    1: [[[0.25, 1.25], [0.6, 1.6], [0.6, 0]]],
+    2: [[TL, TR, MR, ML, BL, BR]],
+    3: [[TL, TR, MR, [0.3, 0.8]], [MR, BR, BL]],
+    4: [[TL, ML, MR], [TR, BR]],
+    5: [[TR, TL, ML, MR, BR, BL]],
+    6: [[TR, TL, BL, BR, MR, ML]],
+    7: [[TL, TR, [0.4, 0]]],
+    8: [[TL, TR, BR, BL, TL], [ML, MR]],
+    9: [[MR, ML, TL, TR, BR, BL]],
+  };
+})();
+const BOLT_UNIT = 0.36, DIGIT_GAP = 0.45, BOLT_STEP = 0.14, BOLT_ZIG = 0.07;
+// a white-hot core and three yellow strands around it, so each stroke reads as a thick bolt
+const boltLineMats = [[0xfff8e0, 1, 0, 0], [0xffd23a, 0.75, 0.022, 0.012], [0xffd23a, 0.75, -0.018, -0.016], [0xffa020, 0.5, 0.004, 0.03]]
+  .map(([c, o, x, y]) => ({ mat: new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }), x, y }));
 function makeBomb() {
   const g = new THREE.Group();
-  const arcs = [];
-  for (let i = 0; i < BOMB_ARCS; i++) {
-    // each arc is a bright core line with a yellow line beside it, so it reads as a thick bolt
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_PTS * 3), 3));
-    const core = new THREE.Line(geo, arcCoreMat), glow = new THREE.Line(geo, arcGlowMat);
-    glow.position.set(0.012, -0.012, 0);
-    core.renderOrder = glow.renderOrder = 9;
-    core.frustumCulled = glow.frustumCulled = false;
-    core.visible = glow.visible = false;
-    g.add(core, glow);
-    arcs.push({ geo, core, glow });
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 160;
-  const tex = new THREE.CanvasTexture(canvas);
-  const num = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  num.renderOrder = 10;
-  num.scale.set(1, 0.625, 1);
-  g.add(num);
-  return { g, arcs, num, canvas, tex, shown: -1 };
+  return { g, strokes: [], shown: -1 };
 }
-const bombPower = n => Math.min(1, n / 15);           // 0 = a small streak, 1 = fifteen kills or more
+// (Re)build the strokes for a new number: each straight run of a digit becomes a chain of short
+// pieces whose inner points get pushed sideways every frame
 function paintBombNumber(b, n) {
   if (b.shown === n) return;
   b.shown = n;
-  const g = b.canvas.getContext('2d'), e = bombPower(n);
-  g.clearRect(0, 0, 256, 160);
-  g.font = '900 108px Cinzel, Georgia, serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  // gold, heating to red, then to white-hot at full power
-  const gg = e < 0.7 ? 220 - 170 * (e / 0.7) : 50 + 205 * ((e - 0.7) / 0.3), bb = e < 0.7 ? 70 - 50 * (e / 0.7) : 20 + 200 * ((e - 0.7) / 0.3);
-  g.lineWidth = 10; g.strokeStyle = 'rgba(40,6,0,0.9)';
-  g.strokeText(String(n), 128, 86);
-  g.fillStyle = `rgb(255,${Math.round(gg)},${Math.round(bb)})`;
-  g.fillText(String(n), 128, 86);
-  b.tex.needsUpdate = true;
-}
-// Lightning crackling out of the number: redrawn every frame, so it flickers and jumps around
-const _arcD = new THREE.Vector3(), _arcS = new THREE.Vector3(), _arcU = new THREE.Vector3(), _arcP = new THREE.Vector3();
-function energizeBomb(b, n, extra = 0) {
-  const e = Math.min(1, bombPower(n) + extra);
-  const live = 1 + Math.round(e * (BOMB_ARCS - 1));     // a lone spark of an arc at first, ten at full power
-  b.arcs.forEach((a, i) => {
-    const on = i < live && Math.random() < 0.45 + e * 0.5;
-    a.core.visible = a.glow.visible = on;
-    if (!on) return;
-    // out from the number's edge in a random direction, mostly sideways and up
-    _arcD.set(Math.random() - 0.5, Math.random() * 0.9 - 0.25, (Math.random() - 0.5) * 0.6).normalize();
-    _arcS.set(-_arcD.y, _arcD.x, 0).normalize();
-    _arcU.crossVectors(_arcD, _arcS);
-    const len = 0.25 + e * 0.6 + Math.random() * (0.15 + e * 0.3), zig = 0.05 + e * 0.08;
-    const pos = a.geo.attributes.position;
-    for (let k = 0; k < ARC_PTS; k++) {
-      const f = k / (ARC_PTS - 1), side = k === 0 ? 0 : (Math.random() - 0.5) * 2 * zig * (0.4 + f);
-      _arcP.copy(_arcD).multiplyScalar(0.3 + len * f).addScaledVector(_arcS, side).addScaledVector(_arcU, (Math.random() - 0.5) * zig);
-      pos.setXYZ(k, _arcP.x, _arcP.y * 0.8, _arcP.z);
+  for (const s of b.strokes) { s.lines.forEach(l => b.g.remove(l)); s.geo.dispose(); }
+  b.strokes = [];
+  const digits = String(n).split(''), w = digits.length + (digits.length - 1) * DIGIT_GAP;
+  digits.forEach((ch, di) => {
+    const ox = (di * (1 + DIGIT_GAP) - w / 2) * BOLT_UNIT, oy = -0.8 * BOLT_UNIT;
+    for (const path of DIGIT_STROKES[ch]) {
+      const base = [];                                  // the straight shape, point by point
+      for (let i = 0; i < path.length - 1; i++) {
+        const [x0, y0] = path[i], [x1, y1] = path[i + 1];
+        const len = Math.hypot(x1 - x0, y1 - y0) * BOLT_UNIT, m = Math.max(2, Math.ceil(len / BOLT_STEP));
+        for (let k = 0; k < m; k++) base.push([ox + (x0 + (x1 - x0) * k / m) * BOLT_UNIT, oy + (y0 + (y1 - y0) * k / m) * BOLT_UNIT, k === 0]);
+      }
+      const [xe, ye] = path[path.length - 1];
+      base.push([ox + xe * BOLT_UNIT, oy + ye * BOLT_UNIT, true]);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(base.length * 3), 3));
+      const lines = boltLineMats.map(({ mat, x, y }) => {
+        const l = new THREE.Line(geo, mat);
+        l.position.set(x, y, 0);
+        l.renderOrder = 10;
+        l.frustumCulled = false;
+        b.g.add(l);
+        return l;
+      });
+      b.strokes.push({ base, geo, lines });
     }
-    pos.needsUpdate = true;
   });
-  arcCoreMat.opacity = 0.7 + Math.random() * 0.3;
-  arcGlowMat.opacity = 0.35 + e * 0.4;
 }
-function freeBomb(b) { scene.remove(b.g); b.arcs.forEach(a => a.geo.dispose()); b.num.material.dispose(); b.tex.dispose(); }
+// Every frame the strokes crackle into a new jagged shape; corners stay put so the digits read
+function energizeBomb(b) {
+  for (const s of b.strokes) {
+    const pos = s.geo.attributes.position;
+    s.base.forEach(([x, y, corner], i) => {
+      const j = corner ? BOLT_ZIG * 0.25 : BOLT_ZIG;
+      pos.setXYZ(i, x + (Math.random() - 0.5) * j, y + (Math.random() - 0.5) * j, 0);
+    });
+    pos.needsUpdate = true;
+  }
+  if (b.g.parent === scene) b.g.quaternion.copy(camera.quaternion);   // always faces you
+}
+function freeBomb(b) { scene.remove(b.g); b.strokes.forEach(s => s.geo.dispose()); }
 // the bomb you carry (only shown with the Combo Bomb, once you have a streak)
 const heldBomb = makeBomb();
 heldBomb.g.visible = false;
@@ -2819,7 +2820,7 @@ function updateThrownBomb(dt) {
   if (!b) return;
   const p = player;
   b.t += dt;
-  energizeBomb(b, b.n, b.phase === 'fuse' ? b.t / BOMB_FUSE : 0);   // it only gets wilder as the fuse burns
+  energizeBomb(b);
   if (b.phase === 'grab') {
     // the hand closes on it overhead: it rides up with the arm, then leaves
     b.g.position.set(p.x, p.y + 2.5 + bombScale(b.n) * 0.3, p.z);
@@ -2878,7 +2879,7 @@ function updateComboCounter(dt) {
   const s = bombScale(combo);
   h.g.scale.setScalar(s);
   h.g.position.set(p.x, p.y + 2.5 + s * 0.3 + Math.sin(t * 2.5) * 0.05, p.z);
-  energizeBomb(h, combo);
+  energizeBomb(h);
 }
 function segDist3(c, a, b) {
   const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, l2 = abx * abx + aby * aby + abz * abz;
@@ -3306,10 +3307,10 @@ function update(dt) {
     const h = p.heavy;
     h.t += dt;
     if (h.phase === 'plunge') {
-      p.bladeYaw = lerp(p.bladeYaw, 0, Math.min(1, dt * 14));
-      p.bladePitch = lerp(p.bladePitch, 1.8, Math.min(1, dt * 14));   // mace raised overhead
+      p.bladeYaw = lerp(p.bladeYaw, IDLE_POSE.yaw, Math.min(1, dt * 14));   // the weapon stays at rest: only the shield slams
+      p.bladePitch = lerp(p.bladePitch, IDLE_POSE.pitch, Math.min(1, dt * 14));
       if (h.t > SLAM_GRAB) p.vy = -22;                                  // shield in hand: dive
-      if (p.grounded && h.t > 0.05) { slamImpact(); h.phase = 'slammed'; p.bladePitch = -0.5; }
+      if (p.grounded && h.t > 0.05) { slamImpact(); h.phase = 'slammed'; }
     } else if (h.phase === 'slammed') {
       h.recT += dt;
       if (h.recT >= SLAM_REC) { p.heavy = null; p.heavyCd = HEAVY_COOLDOWN; p.combatT = 0.5; }
