@@ -14,6 +14,8 @@
   #hud { position: fixed; inset: 0; pointer-events: none; }
   #wave { position: absolute; right: 20px; top: 18px; font-family: 'Cinzel', Georgia, serif; font-size: calc(19px * var(--ts)); font-weight: 700; letter-spacing: 0.08em; color: #d8c9b0; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
   #mend { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); font-family: 'Cinzel', Georgia, serif; font-size: calc(17px * var(--ts)); letter-spacing: 0.06em; color: #e8d8b0; text-shadow: 0 1px 6px rgba(0,0,0,0.95); opacity: 0; transition: opacity 0.25s; pointer-events: none; text-align: center; }
+  #hint { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); white-space: nowrap; font-family: 'Cinzel', Georgia, serif; font-size: calc(19px * var(--ts)); letter-spacing: 0.05em; color: #f0e2c0; text-shadow: 0 1px 6px rgba(0,0,0,0.95), 0 0 14px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  #hint b { display: inline-block; padding: 1px 8px; border: 1px solid rgba(255,210,58,0.6); border-radius: 3px; margin-right: 6px; color: #ffd23a; }
   #mend b { display: inline-block; padding: 1px 7px; border: 1px solid rgba(255,210,58,0.6); border-radius: 3px; margin-right: 6px; color: #ffd23a; }
   #mend i { display: block; height: 3px; margin: 6px auto 0; width: 0; background: #ffd23a; box-shadow: 0 0 8px #ffb030; }
   #banner { position: absolute; left: 0; right: 0; top: 22%; text-align: center; opacity: 0; }
@@ -143,6 +145,7 @@
 <div id="hud">
   <div id="wave"></div>
   <div id="textsize"><span>Text size</span><button type="button" data-d="-1" aria-label="Smaller text">A&minus;</button><button type="button" data-d="1" aria-label="Larger text">A+</button></div>
+  <div id="hint"><b></b> <span></span></div>
   <div id="mend"><b>F</b> <span></span><i></i></div>
   <div id="banner"><div id="bt"></div></div>
   <div id="vig"></div>
@@ -858,14 +861,91 @@ function rawHeight(x, z) {
 const FLAT_IN = 7, FLAT_OUT = 16;
 let flats = [];
 function addFlat(x, z) { flats.push({ x, z, h: rawHeight(x, z) }); if (flats.length > 2) flats.shift(); }
-// The height of the ground at any spot: everything that stands, falls or lands asks this
-function groundH(x, z) {
+// ---- Rivers: each winds across the whole land, far apart from the next, with a bridge every so often.
+// They are worked out from the seed alone, so any spot can be asked about at any time.
+const RIVER_GAP = 150, RIVER_BANK = 8, BRIDGE_GAP = 48, DECK = 1.35;
+let rvC = 1, rvS = 0;                             // which way this run's rivers flow
+let bridges = new Map();
+const riverMid = (k, u) => (k + 0.5) * RIVER_GAP + (vnoise(u / 110, k * 7.13 + 0.5, 7) - 0.5) * 76 + (vnoise(u / 28, k * 3.7 + 0.5, 8) - 0.5) * 8;
+const riverWide = (k, u) => 2.3 + vnoise(u / 40, k * 5.3 + 0.5, 9) * 1.3;            // half its width
+function riverLevel(k, u) {
+  const c = riverMid(k, u), x = u * rvC - c * rvS, z = u * rvS + c * rvC;
+  return (vnoise((x + z * 0.4) / 36, (z - x * 0.4) / 36, 2) - 0.5) * 2.4 - 1.3;
+}
+// The river near a spot, if its water is within reach. d: how far from the middle (its sign tells the side), w: half width
+function riverAt(x, z, reach) {
+  const u = x * rvC + z * rvS, v = z * rvC - x * rvS, k = Math.round(v / RIVER_GAP - 0.5), far = (reach + 4) * 2.1;
+  if (Math.abs(v - (k + 0.5) * RIVER_GAP) > 42 + far) return null;
+  const c = riverMid(k, u);
+  if (Math.abs(v - c) > far) return null;
+  const s = riverMid(k, u + 0.5) - riverMid(k, u - 0.5), l = Math.hypot(1, s), d = (v - c) / l, w = riverWide(k, u);
+  if (Math.abs(d) - w > reach) return null;
+  return { k, u, d, w, nx: (-s * rvC - rvS) / l, nz: (-s * rvS + rvC) / l };
+}
+// Which strip of land between two rivers a spot is on: strip n lies between river n - 1 and river n
+function stripOf(x, z) {
+  const u = x * rvC + z * rvS, v = z * rvC - x * rvS, k = Math.floor(v / RIVER_GAP);
+  return k + (v > riverMid(k, u) ? 1 : 0);
+}
+function bridgeOf(k, j) {
+  const key = k + ',' + j;
+  let b = bridges.get(key);
+  if (!b) {
+    const u = j * BRIDGE_GAP + (hash2(k, j, 11) - 0.5) * 16, c = riverMid(k, u), s = riverMid(k, u + 0.5) - riverMid(k, u - 0.5), l = Math.hypot(1, s), w = riverWide(k, u);
+    b = { k, j, u, w, L: w + 2.6, x: u * rvC - c * rvS, z: u * rvS + c * rvC, nx: (-s * rvC - rvS) / l, nz: (-s * rvS + rvC) / l };
+    b.ya = landH(b.x - b.nx * b.L, b.z - b.nz * b.L); b.yb = landH(b.x + b.nx * b.L, b.z + b.nz * b.L);
+    bridges.set(key, b);
+  }
+  return b;
+}
+function bridgeNear(k, u) {
+  const j = Math.round(u / BRIDGE_GAP);
+  let best = null;
+  for (let i = j - 1; i <= j + 1; i++) { const b = bridgeOf(k, i); if (!best || Math.abs(b.u - u) < Math.abs(best.u - u)) best = b; }
+  return best;
+}
+const alongB = (b, x, z) => (x - b.x) * b.nx + (z - b.z) * b.nz, acrossB = (b, x, z) => (z - b.z) * b.nx - (x - b.x) * b.nz;
+const deckY = (b, s) => { const k = clamp(s / b.L, -1, 1); return lerp(b.ya, b.yb, (k + 1) / 2) + 0.1 + 0.75 * (1 - k * k); };
+// Water can't be crossed: whoever steps in is put back on the bank, or back on the deck if they were on a bridge
+function riverBlock(o, m) {
+  const r = riverAt(o.x, o.z, 1.5);
+  if (!r) return;
+  const wet = r.w + m - Math.abs(r.d);
+  if (wet <= 0) return;
+  const b = bridgeNear(r.k, r.u), a = acrossB(b, o.x, o.z), off = Math.abs(a) - (DECK - m * 0.7);
+  if (off <= 0) return;
+  if (off < wet) { const q = Math.sign(a) * off; o.x += b.nz * q; o.z -= b.nx * q; }
+  else { const q = (r.d < 0 ? -1 : 1) * wet; o.x += r.nx * q; o.z += r.nz * q; }
+}
+// ---- Holes in the ground near you ----
+let pits = [], traps = [], walls = [];
+const PIT_DEPTH = 2.3;
+function pitAt(x, z, skip) {
+  for (const q of pits) if (q !== skip) { const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz < q.r * q.r) return q; }
+  return null;
+}
+// The land itself, with the river beds cut into it
+function landH(x, z, r = riverAt(x, z, RIVER_BANK)) {
   let h = rawHeight(x, z);
   for (const f of flats) {
     const dx = x - f.x, dz = z - f.z, d2 = dx * dx + dz * dz;
     if (d2 < FLAT_OUT * FLAT_OUT) h = lerp(f.h, h, smooth5(clamp((Math.sqrt(d2) - FLAT_IN) / (FLAT_OUT - FLAT_IN), 0, 1)));
   }
+  if (r) {
+    const y = riverLevel(r.k, r.u), out = Math.abs(r.d) - r.w;
+    h = out > 0 ? lerp(y + 0.25, h, smooth5(out / RIVER_BANK)) : y + 0.25 - 1.15 * smooth5(Math.min(1, -out / 1.3));
+  }
   return h;
+}
+// The height you stand at on any spot: the land, a bridge over it or the bottom of a hole. Everything that stands, falls or lands asks this
+function groundH(x, z, skip) {
+  const r = riverAt(x, z, RIVER_BANK), h = landH(x, z, r);
+  if (r && Math.abs(r.d) - r.w < 3.4) {
+    const b = bridgeNear(r.k, r.u), a = alongB(b, x, z);
+    if (Math.abs(a) < b.L && Math.abs(acrossB(b, x, z)) < DECK + 0.05) return Math.max(h, deckY(b, a));
+  }
+  const q = pitAt(x, z, skip);
+  return q ? q.floor : h;
 }
 const biomeAt = (x, z) => vnoise(x / 95, z / 95, 5);   // low: stony, middle: woods then meadow, high: bone fields
 
@@ -885,7 +965,7 @@ function shapeGround(ox, oz) {
   ground.position.set(ox, 0, oz);
   const P = groundGeo.attributes.position.array, N = groundGeo.attributes.normal.array, C = groundGeo.attributes.color.array;
   const W = GROUND_SEG + 1, cell = GROUND_SIZE / GROUND_SEG;
-  for (let i = 0; i < W * W; i++) P[i * 3 + 1] = groundH(P[i * 3] + ox, P[i * 3 + 2] + oz);
+  for (let i = 0; i < W * W; i++) P[i * 3 + 1] = landH(P[i * 3] + ox, P[i * 3 + 2] + oz);
   for (let r = 0; r < W; r++) for (let c = 0; c < W; c++) {
     const i = r * W + c, at = (rr, cc) => P[(clamp(rr, 0, W - 1) * W + clamp(cc, 0, W - 1)) * 3 + 1];
     const sx = (at(r, c + 1) - at(r, c - 1)) / (2 * cell), sz = (at(r + 1, c) - at(r - 1, c)) / (2 * cell);
@@ -896,6 +976,8 @@ function shapeGround(ox, oz) {
     const bone = clamp((biomeAt(P[i * 3] + ox, P[i * 3 + 2] + oz) - 0.55) * 4, 0, 1), k = 0.8 + hi - steep * 0.1;
     C[i * 3] = k * (1 + bone * 0.3); C[i * 3 + 1] = k * (1 + steep * 0.12 + bone * 0.1); C[i * 3 + 2] = k * (1 + bone * 0.1);
   }
+  // under a river the coarse grid drops out of the way: the river brings its own finer banks
+  for (let i = 0; i < W * W; i++) if (riverAt(P[i * 3] + ox, P[i * 3 + 2] + oz, 1.3)) P[i * 3 + 1] -= 1.4;
   for (const a of ['position', 'normal', 'color']) groundGeo.attributes[a].needsUpdate = true;
 }
 // A flat ring or disc of light laid over the ground, following its bumps
@@ -973,7 +1055,7 @@ const chunks = [];
     scene.add(grass);
     const props = new THREE.Group();
     scene.add(props);
-    chunks.push({ grass, props, cx: NaN, cz: NaN, solids: [] });
+    chunks.push({ grass, props, cx: NaN, cz: NaN, solids: [], pits: [], traps: [], walls: [] });
   }
 }
 // ---- Generated scenery: rocks, ruins, branching trees, bones and fungus. Each piece is computed
@@ -1249,6 +1331,203 @@ function pushOut(o, r, up, dt, slide) {
     if (slide) { o.x -= dz / d * slide * dt; o.z += dx / d * slide * dt; }   // enemies work their way around
   }
 }
+// ---- Rivers, bridges, holes, traps and walls ----
+const pitUniform = { value: Array.from({ length: 10 }, () => new THREE.Vector3(0, 0, -1)) };
+{
+  // the ground is cut away over each hole; the hole itself is its own piece, down in the gap
+  const m = ground.material, prev = m.onBeforeCompile, key = m.customProgramCacheKey() + '|holes';
+  m.onBeforeCompile = sh => {
+    prev(sh);
+    sh.uniforms.uPits = pitUniform;
+    sh.fragmentShader = 'uniform vec3 uPits[10];\n' + sh.fragmentShader.replace('#include <color_fragment>', `
+      { vec2 at = vPaint.xz / 0.55; for (int i = 0; i < 10; i++) if (distance(at, uPits[i].xy) < uPits[i].z) discard; }
+      #include <color_fragment>`);
+  };
+  m.customProgramCacheKey = () => key;
+}
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x12303a, roughness: 0.16, metalness: 0, vertexColors: true, transparent: true, opacity: 0.9, envMapIntensity: 0.75 });
+const flowDir = { value: new THREE.Vector2(1, 0) };
+waterMat.onBeforeCompile = sh => {
+  Object.assign(sh.uniforms, { uNoise: NOISE_U, uTime: grassUniforms.uTime, uFlow: flowDir });
+  sh.vertexShader = 'varying vec3 vAt;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vAt = (modelMatrix * vec4(position, 1.0)).xyz;');
+  sh.fragmentShader = `varying vec3 vAt; uniform sampler2D uNoise; uniform float uTime; uniform vec2 uFlow;
+    float wave(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return texture2D(uNoise, (i + f + 0.5) / 256.0).r; }
+    float swell(vec2 p) { vec2 q = vec2(dot(p, uFlow), dot(p, vec2(-uFlow.y, uFlow.x))); return wave(vec2(q.x * 0.9 - uTime * 1.3, q.y * 2.2)) * 0.6 + wave(vec2(q.x * 2.3 - uTime * 2.4, q.y * 4.6) + 40.0) * 0.4; }\n` + sh.fragmentShader
+    .replace('#include <color_fragment>', `
+      float sw = swell(vAt.xz), foam = smoothstep(0.78, 1.0, sw * 0.75 + vColor.g * 0.5);
+      diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + sw * 0.6), vec3(0.42, 0.44, 0.48), foam * 0.55);`)
+    .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      { vec2 g = vec2(swell(vAt.xz + vec2(0.12, 0.0)) - sw, swell(vAt.xz + vec2(0.0, 0.12)) - sw) * 0.55;
+        normal = normalize((viewMatrix * vec4(-g.x, 1.0, -g.y, 0.0)).xyz); }`);
+};
+const lanternMat = new THREE.SpriteMaterial({ map: DOT_TEX, color: 0xffa040, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+const lantern = (group, x, y, z, s = 0.8) => { const h = new THREE.Sprite(lanternMat); h.position.set(x, y, z); h.scale.setScalar(s); group.add(h); };
+// The stretch of river inside one chunk: its bed and banks (in the ground's own material) and the water
+function buildRiver(c, X, Z, group) {
+  const STEP = 1.5, corners = [[X, Z], [X + CHUNK, Z], [X, Z + CHUNK], [X + CHUNK, Z + CHUNK]];
+  const U = corners.map(([x, z]) => x * rvC + z * rvS), V = corners.map(([x, z]) => z * rvC - x * rvS);
+  const G = { pos: [], nor: [], col: [], uv: [] }, W = { pos: [], nor: [], col: [] };
+  for (let k = Math.floor(Math.min(...V) / RIVER_GAP); k <= Math.floor(Math.max(...V) / RIVER_GAP); k++) {
+    const rows = new Map(), row = i => {
+      if (rows.has(i)) return rows.get(i);
+      const u = i * STEP, cv = riverMid(k, u), s = riverMid(k, u + 0.5) - riverMid(k, u - 0.5), l = Math.hypot(1, s), w = riverWide(k, u), x = u * rvC - cv * rvS, z = u * rvS + cv * rvC;
+      const nx = (-s * rvC - rvS) / l, nz = (-s * rvS + rvC) / l, y = riverLevel(k, u);
+      const at = [-w - 4.3, -w - 2.4, -w - 1, -w - 0.2, -w + 0.5, -w + 1.3, 0, w - 1.3, w - 0.5, w + 0.2, w + 1, w + 2.4, w + 4.3].map((o, q) => { const px = x + nx * o, pz = z + nz * o; return [px, landH(px, pz) + (q === 0 || q === 12 ? -0.12 : 0.035), pz, Math.abs(o) - w]; });
+      const top = [-w - 0.3, -w * 0.62, 0, w * 0.62, w + 0.3].map((o, q) => [x + nx * o, y, z + nz * o, q === 0 || q === 4 ? 1 : 0]);
+      const r = { x, z, at, top };
+      rows.set(i, r);
+      return r;
+    };
+    const normal = (i, q) => {
+      const R = row(i).at, a = R[Math.max(0, q - 1)], b = R[Math.min(12, q + 1)], f = row(i + 1).at[q], g = row(i - 1).at[q];
+      _pv.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(_pc3.set(f[0] - g[0], f[1] - g[1], f[2] - g[2])).normalize();
+      return _pv.y < 0 ? _pv.negate() : _pv;
+    };
+    for (let i = Math.floor(Math.min(...U) / STEP); i <= Math.ceil(Math.max(...U) / STEP); i++) {
+      const A = row(i), D = row(i + 1), mx = (A.x + D.x) / 2, mz = (A.z + D.z) / 2;
+      if (mx < X || mx >= X + CHUNK || mz < Z || mz >= Z + CHUNK) continue;
+      for (let q = 0; q < 12; q++) for (const [ii, qq] of [[i, q], [i + 1, q + 1], [i, q + 1], [i, q], [i + 1, q], [i + 1, q + 1]]) {
+        const p = row(ii).at[qq], n = normal(ii, qq), wet = smooth(1.6, -0.3, p[3]), sh = (0.8 + clamp(p[1] * 0.1, -0.35, 0.45)) * lerp(1, 0.42, wet), bone = clamp((biomeAt(p[0], p[2]) - 0.55) * 4, 0, 1) * (1 - wet);
+        G.pos.push(p[0] - X, p[1], p[2] - Z); G.nor.push(n.x, n.y, n.z); G.uv.push(p[0] / 160, -p[2] / 160); G.col.push(sh * (1 + bone * 0.3), sh * (1 + bone * 0.1), sh * (1 + bone * 0.1));
+      }
+      for (let q = 0; q < 4; q++) for (const [ii, qq] of [[i, q], [i + 1, q + 1], [i, q + 1], [i, q], [i + 1, q], [i + 1, q + 1]]) {
+        const p = row(ii).top[qq];
+        W.pos.push(p[0] - X, p[1], p[2] - Z); W.nor.push(0, 1, 0); W.col.push(p[3], p[3], p[3]);
+      }
+    }
+  }
+  for (const [P, mat] of [[G, ground.material], [W, waterMat]]) {
+    if (!P.pos.length) continue;
+    // wind every triangle face up
+    for (let i = 0; i < P.pos.length; i += 9) {
+      const p = P.pos, up = (p[i + 5] - p[i + 2]) * (p[i + 6] - p[i]) - (p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]);
+      if (up < 0) for (const [arr, n] of [[P.pos, 3], [P.nor, 3], [P.col, 3], [P.uv, 2]]) if (arr) { const o = i / 9 * 3 * n; for (let q = 0; q < n; q++) { const h = arr[o + n + q]; arr[o + n + q] = arr[o + 2 * n + q]; arr[o + 2 * n + q] = h; } }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(P.nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(P.col, 3));
+    if (P.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(P.uv, 2));
+    const m = own(mesh(geo, mat, 0, 0, 0, false));
+    m.receiveShadow = !!P.uv;
+    group.add(m);
+  }
+}
+const _pc3 = new THREE.Vector3(), WOOD = [0x6a4c34, 0x5a4030, 0x745a40];
+// An arched plank bridge with rope rails and a lantern at each end
+function putBridge(B, group, X, Z, b, rnd) {
+  const turn = Math.atan2(b.nx, b.nz), at = (s, a) => [b.x + b.nx * s - b.nz * a, b.z + b.nz * s + b.nx * a], n = Math.ceil(b.L * 2 / 0.36);
+  for (let i = 0; i < n; i++) {
+    const s = -b.L + (i + 0.5) / n * b.L * 2, [x, z] = at(s, (rnd() - 0.5) * 0.08);
+    putGeo(B, new THREE.BoxGeometry(DECK * 2 + 0.1 + rnd() * 0.25, 0.13, b.L * 2 / n * 0.93), place(x, deckY(b, s) - 0.065, z, 0, turn + (rnd() - 0.5) * 0.05, 0), any(rnd, WOOD), 1.1 + rnd() * 0.5);
+  }
+  const P3 = (s, a, up) => { const [x, z] = at(s, a); return new THREE.Vector3(x, deckY(b, s) + up, z); };
+  for (const side of [-1, 1]) {
+    const line = up => Array.from({ length: 9 }, (_, i) => P3(-b.L + i / 8 * b.L * 2, side * (DECK + 0.02), up - (up > 0.3 && i % 2 ? 0.1 : 0)));
+    putTube(B, line(-0.2), 0.12, 0.12, 7, WOOD[1], 0.9);
+    putTube(B, line(0.82), 0.03, 0.03, 5, 0x8a7656, 1);
+    for (let i = 0; i < 5; i++) { const p = P3(-b.L + i / 4 * b.L * 2, side * (DECK + 0.02), 0), end = i % 4 === 0; putTube(B, [new THREE.Vector3(p.x, p.y - 0.7, p.z), new THREE.Vector3(p.x, p.y + (end ? 1.5 : 0.92), p.z)], end ? 0.085 : 0.06, end ? 0.07 : 0.05, 7, WOOD[0], 1); }
+    const l = P3(side * b.L, side * (DECK + 0.02), 1.6);
+    lantern(group, l.x - X, l.y, l.z - Z);
+  }
+}
+// A hole: earth walls going down into the dark, with a crumbling lip
+function putPit(B, rnd, q) {
+  const N = 22, pos = [], col = [], idx = [], rag = Array.from({ length: N }, () => 1 + rnd() * 0.08), rings = [[1.3, -0.06, 0.5], [1.1, 0.06, 0.55], [0.95, 0.03, 0.5], [0.9, -0.9, 0.26], [0.86, -PIT_DEPTH, 0.12], [0.01, -PIT_DEPTH, 0.09]];
+  for (const [f, y, k] of rings) for (let i = 0; i < N; i++) {
+    const a = i / N * Math.PI * 2, r = q.r * f * rag[i], x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r;
+    pos.push(x, y < -2 ? q.floor : landH(x, z) + y, z); _pc.setHex(0x5e4229).multiplyScalar(k * (0.85 + rnd() * 0.3)); col.push(_pc.r, _pc.g, _pc.b);
+  }
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; idx.push(a, b, a + N, b, b + N, a + N); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  for (const i of idx) { B.pos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); B.col.push(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]); const n = g.attributes.normal; B.nor.push(n.getX(i), n.getY(i), n.getZ(i)); }
+  for (let k = 0; k < 7; k++) { const a = rnd() * 6.3, r = q.r * (1.2 + rnd() * 0.35), s = 0.1 + rnd() * 0.16, x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; putGeo(B, cutBlob(rnd, 1, 5, 0.4), place(x, landH(x, z) + s * 0.4, z, rnd() * 3, rnd() * 3, 0, s, s * 0.7, s), STONE[1], 0.6); }
+}
+// A long stone wall, too high for a single jump, broken down in places
+function putWall(B, c, rnd, x, z, clear) {
+  const n = 9 + Math.floor(rnd() * 8), turn = rnd() * Math.PI, cs = Math.cos(turn), sn = Math.sin(turn), hex = any(rnd, RUIN), gap = 2 + Math.floor(rnd() * (n - 4)), top = 2.5 + rnd() * 0.5;
+  const at = k => [x + (k - (n - 1) / 2) * 0.95 * cs, z + (k - (n - 1) / 2) * 0.95 * sn];
+  for (let k = 0; k < n; k += 1) if (!clear(...at(k))) return;
+  let run = null;
+  for (let k = 0; k < n; k++) {
+    const [bx, bz] = at(k), low = k === gap || k === gap + 1, y = landH(bx, bz), h = low ? 0.3 + rnd() * 0.25 : top * (k === 0 || k === n - 1 ? 0.55 : 0.88 + rnd() * 0.14);
+    let up = -0.2;
+    for (let row = 0; up < h - 0.15; row++) { const t2 = Math.min(0.62 + rnd() * 0.16, h - up); putGeo(B, wornBlock(rnd, 1.02 + rnd() * 0.06, t2, 0.62 + rnd() * 0.12, 0.13), place(bx + (row % 2 ? 0.1 : -0.1) * cs, y + up + t2 / 2, bz + (row % 2 ? 0.1 : -0.1) * sn, 0, -turn + (rnd() - 0.5) * 0.05, 0), hex, 0.8 + rnd() * 0.45, 0.6); up += t2; }
+    if (low) { run = null; continue; }
+    c.solids.push({ x: bx, z: bz, r: 0.56, h });
+    if (run) run.b = [bx, bz]; else c.walls.push(run = { a: [bx, bz], b: [bx, bz] });
+  }
+}
+// ---- Traps: spikes under a plate, and iron jaws. Anyone who steps on one sets it off ----
+const TRAPS = {
+  spikes: { r: 0.85, delay: 0.12, out: 0.7, rest: 2.6, hurt: 60 },
+  jaws: { r: 0.55, delay: 0.05, out: 1.3, rest: 3, hurt: 40, hold: 1.3 },
+};
+let trapGeo = null;
+const mTrapStone = paint(new THREE.MeshStandardMaterial({ color: 0x26221f, roughness: 1, envMapIntensity: 0.3 }), { scale: [5, 5, 5], amt: 0.45, bump: 0.02, rim: 0.2 });
+function makeTrap(kind, x, z, turn) {
+  if (!trapGeo) {
+    const spots = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) spots.push([i * 0.45, 0.35, j * 0.45]);
+    const teeth = [], arc = new THREE.TorusGeometry(0.46, 0.035, 6, 18, Math.PI);
+    for (let i = 1; i < 8; i++) { const a = i / 8 * Math.PI; teeth.push([Math.cos(a) * 0.46, Math.sin(a) * 0.46, -0.09]); }
+    trapGeo = { plate: RB(1.45, 0.07, 1.45, 0.03), rim: RB(1.58, 0.05, 1.58, 0.02), spikes: studs(new THREE.ConeGeometry(0.085, 0.95, 7), spots, mSteel).geometry,
+      holes: studs(new THREE.CylinderGeometry(0.13, 0.13, 0.02, 10), spots.map(([a, , b]) => [a, 0.032, b]), mVoid).geometry, arc, teeth: studs(new THREE.ConeGeometry(0.035, 0.2, 5).rotateX(-Math.PI / 2), teeth, mSteel).geometry, base: new THREE.CylinderGeometry(0.2, 0.24, 0.05, 14) };
+  }
+  const g = new THREE.Group(), T = trapGeo, y = landH(x, z), tr = { kind, x, z, def: TRAPS[kind], state: 'ready', t: 0, g, parts: [] };
+  g.position.set(x, y, z);
+  // lie flat on the slope
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(landH(x - 0.6, z) - landH(x + 0.6, z), 1.2, landH(x, z - 0.6) - landH(x, z + 0.6)).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn));
+  if (kind === 'spikes') {
+    g.add(mesh(T.rim, mDark, 0, 0.015, 0, false), mesh(T.plate, mTrapStone, 0, 0.045, 0, false), mesh(T.holes, mVoid, 0, 0.045, 0, false));
+    const s = mesh(T.spikes, mSteel, 0, -0.75, 0);
+    g.add(s); tr.parts.push(s);
+  } else {
+    g.add(mesh(T.base, mSteel, 0, 0.05, 0, false));
+    for (const s of [0, 1]) { const j = new THREE.Group(); j.position.y = 0.06; j.rotation.order = 'YXZ'; j.rotation.y = s * Math.PI; j.add(mesh(T.arc, mSteel, 0, 0, 0, false), mesh(T.teeth, mSteel, 0, 0, 0, false)); g.add(j); tr.parts.push(j); }
+  }
+  poseTrap(tr);
+  return tr;
+}
+function poseTrap(tr) {
+  const D = tr.def, k = tr.state === 'out' ? easeOut(Math.min(1, tr.t / 0.09)) : tr.state === 'rest' ? Math.max(0, 1 - tr.t / 0.8) : 0;
+  if (tr.kind === 'spikes') tr.parts[0].position.y = lerp(-0.75, 0.02, k) + (tr.state === 'trip' ? 0.05 * Math.sin(tr.t * 70) + 0.05 : 0);
+  else for (const j of tr.parts) j.rotation.x = lerp(1.45, 0.12, k);
+}
+// A hazard hurts an enemy; the kill counts, but not towards your combo
+function hazardHurt(e, amount) {
+  e.hp -= amount; e.flash = 0.1; e.hurtT = 0.3;
+  gburst(e.x, 0.8, e.z, 0xff3b3b, 8, 4);
+  if (e.hp <= 0.5) { setState(e, 'dying'); kills++; } else setState(e, 'recover');
+}
+function updateTraps(dt) {
+  const p = player;
+  for (const tr of traps) {
+    const D = tr.def, on = (o, pad) => Math.hypot(o.x - tr.x, o.z - tr.z) < D.r + pad, foe = e => e.state !== 'dying' && e.state !== 'spawn' && !e.pit;
+    if (tr.state === 'ready') {
+      if ((p.y < 0.3 && on(p, 0)) || enemies.some(e => foe(e) && on(e, 0))) { tr.state = 'trip'; tr.t = 0; }
+      continue;
+    }
+    tr.t += dt;
+    if (tr.state === 'trip' && tr.t >= D.delay) {
+      tr.state = 'out'; tr.t = 0;
+      gburst(tr.x, 0.2, tr.z, 0xffc080, 8, 4);
+      if (p.y < 0.6 && on(p, 0.15)) { if (p.inv <= 0) stats.trapHits++; damagePlayer({ x: tr.x, z: tr.z, trap: true }); if (D.hold) { p.rootT = D.hold; p.kbx = p.kbz = 0; } }
+      for (const e of enemies) if (foe(e) && on(e, 0.2)) { hazardHurt(e, D.hurt); if (D.hold) e.rootT = D.hold; }
+    } else if (tr.state === 'out' && tr.t >= D.out) { tr.state = 'rest'; tr.t = 0; }
+    else if (tr.state === 'rest' && tr.t >= D.rest) { tr.state = 'ready'; tr.t = 0; }
+    poseTrap(tr);
+  }
+}
+// Everything around you, gathered from the chunks (and the table at the flag)
+let tableSolids = [];
+function gatherWorld(px, pz) {
+  solids = [].concat(tableSolids, ...chunks.map(c => c.solids));
+  pits = [].concat(...chunks.map(c => c.pits)); traps = [].concat(...chunks.map(c => c.traps)); walls = [].concat(...chunks.map(c => c.walls));
+  const near = pits.slice().sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
+  pitUniform.value.forEach((v, i) => near[i] ? v.set(near[i].x, near[i].z, near[i].r) : v.set(0, 0, -1));
+}
 function buildProps(c, cx, cz) {
   const group = c.props;
   while (group.children.length) {
@@ -1256,7 +1535,7 @@ function buildProps(c, cx, cz) {
     ch.traverse(o => { if (o.userData.own) o.geometry.dispose(); });
     group.remove(ch);
   }
-  c.solids = [];
+  c.solids = []; c.pits = []; c.traps = []; c.walls = [];
   const rnd = seeded(cx + (worldSeed & 1023), cz + (worldSeed >>> 10)), X = cx * CHUNK, Z = cz * CHUNK;
   for (let k = 0; k < 3; k++) rnd();
   const B = newBuild(), L = { pos: [], col: [], nor: [], uv: [] }, bio = biomeAt(X + CHUNK / 2, Z + CHUNK / 2);
@@ -1265,9 +1544,36 @@ function buildProps(c, cx, cz) {
   // a spot in the chunk that leaves the start and the flags clear
   const spot = (clear, pad = 0) => {
     const x = X + pad + rnd() * (CHUNK - pad * 2), z = Z + pad + rnd() * (CHUNK - pad * 2);
-    return flats.some(f => Math.hypot(x - f.x, z - f.z) < clear) ? null : [x, z];
+    return flats.some(f => Math.hypot(x - f.x, z - f.z) < clear) || !dry(x, z, pad) ? null : [x, z];
+  };
+  // off the water, clear of the way onto a bridge, and not over a hole
+  const dry = (x, z, pad = 0) => {
+    const r = riverAt(x, z, 7 + pad);
+    if (r && (Math.abs(r.d) - r.w < 2.2 + pad || Math.abs(acrossB(bridgeNear(r.k, r.u), x, z)) < 3 + pad)) return false;
+    return !c.pits.some(q => Math.hypot(x - q.x, z - q.z) < q.r + 1.7 + pad) && !c.traps.some(q => Math.hypot(x - q.x, z - q.z) < 2 + pad);
   };
   const count = avg => Math.floor(avg * (0.4 + rnd() * 1.2) + rnd());
+  buildRiver(c, X, Z, group);
+  {
+    const C = [[X, Z], [X + CHUNK, Z], [X, Z + CHUNK], [X + CHUNK, Z + CHUNK]], us = C.map(([x, z]) => (x * rvC + z * rvS) / BRIDGE_GAP), vs = C.map(([x, z]) => (z * rvC - x * rvS) / RIVER_GAP);
+    for (let k = Math.floor(Math.min(...vs)); k <= Math.floor(Math.max(...vs)); k++) for (let j = Math.floor(Math.min(...us)) - 1; j <= Math.ceil(Math.max(...us)) + 1; j++) {
+      const b = bridgeOf(k, j);
+      if (b.x >= X && b.x < X + CHUNK && b.z >= Z && b.z < Z + CHUNK) putBridge(B, group, X, Z, b, rnd);
+    }
+  }
+  // holes only on fairly level ground, traps anywhere dry, now and then a long wall
+  if (rnd() < 0.17) {
+    const at = spot(13, 3.2);
+    if (at) {
+      const r = 1.5 + rnd() * 0.35, hs = [0, 1, 2, 3, 4, 5].map(k => landH(at[0] + Math.cos(k * 1.047) * r, at[1] + Math.sin(k * 1.047) * r)), lo = Math.min(...hs);
+      if (Math.max(...hs) - lo < 1.1) { const q = { x: at[0], z: at[1], r, rim: lo, floor: lo - PIT_DEPTH }; c.pits.push(q); putPit(B, rnd, q); }
+    }
+  }
+  for (let k = rnd() < 0.34 ? 1 + (rnd() < 0.25) : 0; k > 0; k--) {
+    const at = spot(12, 1.5);
+    if (at) { const tr = makeTrap(rnd() < 0.55 ? 'spikes' : 'jaws', at[0], at[1], rnd() * 6); c.traps.push(tr); tr.g.position.x -= X; tr.g.position.z -= Z; group.add(tr.g); }
+  }
+  if (rnd() < 0.15) { const at = spot(12, 2); if (at) putWall(B, c, rnd, at[0], at[1], (x, z) => dry(x, z, 0.6) && !flats.some(f => Math.hypot(x - f.x, z - f.z) < 11)); }
   for (let k = count(trees); k > 0; k--) {
     const at = spot(6), kind = rnd();
     if (!at) continue;
@@ -1306,7 +1612,11 @@ function buildProps(c, cx, cz) {
 // Stand a chunk's grass on the ground, thinner in the bone fields and on steep or stony ground
 function seatGrass(c) {
   const M = c.grass.instanceMatrix.array, X = c.cx * CHUNK, Z = c.cz * CHUNK;
-  for (let b = 0; b < BLADES; b++) M[b * 16 + 13] = groundH(X + M[b * 16 + 12], Z + M[b * 16 + 14]);
+  for (let b = 0; b < BLADES; b++) {
+    const x = X + M[b * 16 + 12], z = Z + M[b * 16 + 14], r = riverAt(x, z, RIVER_BANK);
+    const bare = (r && (Math.abs(r.d) - r.w < 0.35 || (Math.abs(r.d) - r.w < 3 && Math.abs(acrossB(bridgeNear(r.k, r.u), x, z)) < DECK + 0.3))) || c.pits.some(q => Math.hypot(x - q.x, z - q.z) < q.r * 1.2) || c.traps.some(q => q.kind === 'spikes' && Math.hypot(x - q.x, z - q.z) < 1.2);
+    M[b * 16 + 13] = bare ? -90 : landH(x, z, r);
+  }
   c.grass.instanceMatrix.needsUpdate = true;
   const bio = biomeAt(X + CHUNK / 2, Z + CHUNK / 2);
   c.grass.count = Math.round(BLADES * (bio < 0.38 ? 0.6 : bio > 0.64 ? 0.35 : 1));
@@ -1314,11 +1624,13 @@ function seatGrass(c) {
 // A new run: new seed, new land
 function newWorld() {
   worldSeed = (Math.random() * 1048576) | 0;
+  { const a = hash2(7, 7, 12) * Math.PI * 2; rvC = Math.cos(a); rvS = Math.sin(a); flowDir.value.set(rvC, rvS); }
+  bridges = new Map(); tableSolids = [];
   flats = [];
   addFlat(0, 0);
   groundDirty = true;
-  for (const c of chunks) { c.cx = c.cz = NaN; c.solids = []; }
-  solids = [];
+  for (const c of chunks) { c.cx = c.cz = NaN; c.solids = []; c.pits = []; c.traps = []; c.walls = []; }
+  solids = []; pits = []; traps = []; walls = [];
 }
 function updateWorld(px, pz) {
   const bx = Math.floor(px / CHUNK), bz = Math.floor(pz / CHUNK);
@@ -1334,10 +1646,10 @@ function updateWorld(px, pz) {
       const [cx, cz] = key.split(',').map(Number);
       c.cx = cx; c.cz = cz;
       c.grass.position.set(cx * CHUNK, 0, cz * CHUNK);
-      seatGrass(c);
       buildProps(c, cx, cz);
+      seatGrass(c);
     }
-    solids = [].concat(...chunks.map(c => c.solids));
+    gatherWorld(px, pz);
   }
   shapeGround(Math.round(px / GROUND_TILE) * GROUND_TILE, Math.round(pz / GROUND_TILE) * GROUND_TILE);
   // chunks wholly out in the thick fog, and grass behind the camera, aren't drawn
@@ -2073,6 +2385,7 @@ let mouseDown = false, rmbDown = false, locked = false;
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space') { e.preventDefault(); if (e.repeat) return; if (state === 'play') jump(); else if (state !== 'select') handlePress(); }
+  if (e.code === 'KeyG' && atTable()) openGear();
   if (e.code === 'KeyR' && state === 'over') startGame();
   if (e.code === 'KeyL' && state === 'over') window.open('log.html', '_blank');   // research log page
 });
@@ -2483,6 +2796,29 @@ function drawTopo(g, S, heightAt) {              // heightAt(u, v): the ground a
   }
   g.stroke();
 }
+// What a map with topology shows of the land's obstacles. Each thing keeps its own colour and shape on every such map
+const mapLine = (g, pts, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+const mapRiver = (g, S, pts, w) => { g.lineJoin = 'round'; mapLine(g, pts, w + S * 0.014, 'rgba(8,14,20,0.8)'); mapLine(g, pts, w, '#3b86a8'); };
+const mapBridge = (g, S, a, b, w) => { mapLine(g, [a, b], w + S * 0.014, '#1a0f08'); mapLine(g, [a, b], w, '#e0b468'); };
+const mapWall = (g, S, a, b) => { mapLine(g, [a, b], S * 0.026, '#120c0a'); mapLine(g, [a, b], S * 0.014, '#cfc4b4'); };
+const mapHole = (g, S, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = '#050304'; g.fill(); g.strokeStyle = '#d8a878'; g.lineWidth = S * 0.01; g.stroke(); };
+const mapTrap = (g, S, x, y) => { const q = S * 0.017; for (const [w, c] of [[S * 0.02, '#120806'], [S * 0.01, '#ff9a30']]) { mapLine(g, [[x - q, y - q], [x + q, y + q]], w, c); mapLine(g, [[x + q, y - q], [x - q, y + q]], w, c); } };
+function drawObstacles(g, S, toMap, sc, range) {
+  const p = player, u0 = p.x * rvC + p.z * rvS, k0 = Math.floor((p.z * rvC - p.x * rvS) / RIVER_GAP), far = range * 1.45;
+  for (let k = k0 - 1; k <= k0 + 1; k++) {
+    const pts = [];
+    for (let u = Math.floor((u0 - far) / 3) * 3; u <= u0 + far; u += 3) { const c = riverMid(k, u); pts.push(toMap(u * rvC - c * rvS, u * rvS + c * rvC)); }
+    if (!pts.some(([x, y]) => x > -S * 0.2 && x < S * 1.2 && y > -S * 0.2 && y < S * 1.2)) continue;
+    mapRiver(g, S, pts, 5.6 * sc);
+    for (let j = Math.floor((u0 - far) / BRIDGE_GAP); j <= Math.ceil((u0 + far) / BRIDGE_GAP); j++) {
+      const b = bridgeOf(k, j);
+      mapBridge(g, S, toMap(b.x - b.nx * b.L, b.z - b.nz * b.L), toMap(b.x + b.nx * b.L, b.z + b.nz * b.L), Math.max(S * 0.03, DECK * 2 * sc));
+    }
+  }
+  for (const w of walls) mapWall(g, S, toMap(...w.a), toMap(...w.b));
+  for (const q of pits) mapHole(g, S, ...toMap(q.x, q.z), Math.max(S * 0.02, q.r * sc));
+  for (const q of traps) mapTrap(g, S, ...toMap(q.x, q.z));
+}
 // One enemy on the map: with types shown, each kind has its own colour and shape
 const MARK = { darter: '#30e8ff', gulper: '#9cff50', brute: '#d08aff' };
 function drawEnemyMark(g, x, y, S, kind, elite) {
@@ -2505,12 +2841,13 @@ function drawShieldMap() {
   const f = fwd(camYaw), r = right(camYaw);
   if (def.topo) drawTopo(g, S, (u, v) => {
     const a = (u * S - C) / sc, b = (C - v * S) / sc;
-    return groundH(p.x + r.x * a + f.x * b, p.z + r.z * a + f.z * b);
+    return landH(p.x + r.x * a + f.x * b, p.z + r.z * a + f.z * b);
   });
   g.strokeStyle = def.glass ? 'rgba(190,240,255,0.25)' : 'rgba(255,110,90,0.18)';
   g.lineWidth = Math.max(1, S / 160);
   for (const k of [0.33, 0.66, 1]) { g.beginPath(); g.arc(C, C, R * k, 0, Math.PI * 2); g.stroke(); }
   const toMap = (wx, wz) => { const dx = wx - p.x, dz = wz - p.z; return [C + (dx * r.x + dz * r.z) * sc, C - (dx * f.x + dz * f.z) * sc]; };
+  if (def.topo) drawObstacles(g, S, toMap, sc, def.mapRange);
   // the route to the flag: a dotted line, with an arrow on the rim when the flag is off the map
   if (flag.active) {
     let [fx, fy] = toMap(flag.x, flag.z);
@@ -2594,7 +2931,13 @@ function updateShield(dt) {
 }
 // Shown only when the shield is damaged and you have a combo to spend on it
 let mendHintKey = '';
+let hintKey = '';
+function updateHint() {
+  const h = player.pit && state === 'play' ? ['Click', 'Strike the wall to climb out'] : atTable() ? ['G', 'Change your gear'] : null, k = h ? h.join() : '';
+  if (k !== hintKey) { hintKey = k; const el = $('hint'); if (h) { el.querySelector('b').textContent = h[0]; el.querySelector('span').textContent = h[1]; } el.style.opacity = h ? 1 : 0; }
+}
 function updateMendHint() {
+  updateHint();
   const p = player, show = state === 'play' && combo > 0 && (p.shieldBroken || p.obscure > 0.001);
   const label = !show ? '' : p.mending ? 'Mending… costs 1 combo each' : p.shieldBroken ? 'Hold to spend combo rebuilding the shield' : 'Hold to spend combo mending the map';
   if (label !== mendHintKey) { mendHintKey = label; if (label) hud.mend.querySelector('span').textContent = label; }
@@ -2685,7 +3028,7 @@ function slamArm() {
 }
 
 // ---- Rounds: reach the flag; its safe zone heals you, then the next round begins ----
-const SAFE_R = 6, SAFE_HOLD = 3.5, SAFE_FADE = 1.0;
+const SAFE_R = 6, SAFE_HOLD = 6, SAFE_FADE = 1.0;
 const flag = { x: 0, z: 0, active: false };
 const flagG = new THREE.Group();
 flagG.visible = false;
@@ -2763,10 +3106,34 @@ const safeDome = new THREE.Mesh(new THREE.SphereGeometry(SAFE_R, 32, 12, 0, Math
   new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 flagG.add(safeDome);
 
+// The gear table: stand by it in the safe zone to change your weapon, shield or combo
+const TABLE_AT = 3.7, TABLE_REACH = 2.5, table = { x: 0, z: 0 }, tableG = new THREE.Group();
+flagG.add(tableG);
+{
+  const board = (w, h, d, x, y, z, ry = 0) => { const m = mesh(RB(w, h, d, 0.02), mShieldWood, x, y, z); m.rotation.y = ry; tableG.add(m); };
+  for (let i = 0; i < 4; i++) board(2.3, 0.07, 0.235, 0, 0.92, (i - 1.5) * 0.245);
+  for (const x of [-0.95, 0.95]) { for (const z of [-0.36, 0.36]) board(0.1, 0.9, 0.1, x, 0.45, z); board(0.08, 0.1, 0.72, x, 0.3, 0); }
+  board(1.9, 0.08, 0.08, 0, 0.3, 0);
+  const runner = mesh(new THREE.BoxGeometry(0.62, 0.012, 1.02), mRobeRed, 0.1, 0.963, 0); tableG.add(runner);
+}
+lantern(tableG, 1, 1.2, -0.3, 0.75);
+// the gear itself is laid out once the shields and weapons have been made
+function dressTable() {
+  const red = new THREE.MeshBasicMaterial({ color: 0xff2a2a }), sword = new THREE.Group(), blade = mesh(RB(0.1, 0.025, 1.05), red, 0, 0, -0.6, false);
+  const grip = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.26, 8), mDark, 0, 0, 0.1); grip.rotation.x = Math.PI / 2;
+  sword.add(blade, grip, mesh(RB(0.36, 0.06, 0.07), mSteel, 0, 0, -0.05), mesh(new THREE.SphereGeometry(0.055, 12, 8), mTrim, 0, 0, 0.25));
+  sword.position.set(0.35, 1.0, 0.22); sword.rotation.y = 1.35;
+  const c = makeClub(red); shapeClub(c, 0.8, 1); c.g.position.set(0.3, 1.09, -0.2); c.g.rotation.y = 1.75;
+  const face = def => mapFace(pvMapTexture(def), false), sh = new THREE.Group(), tw = new THREE.Group();
+  addShieldParts(sh, SHIELDS.round, face(SHIELDS.round)); sh.position.set(-0.75, 1.03, 0.02); sh.rotation.x = -Math.PI / 2; sh.scale.setScalar(0.85);
+  addShieldParts(tw, SHIELDS.tower, face(SHIELDS.tower)); tw.position.set(-0.35, 0.48, 0.62); tw.rotation.x = -0.24;
+  tableG.add(sword, c.g, sh, tw);
+}
+const atTable = () => !!safe && state === 'play' && Math.hypot(player.x - table.x, player.z - table.z) < TABLE_REACH;
 let round = 0, roundStart = 0, safe = null, rs = null, stats = null;
 function newStats() {
   return { rounds: [], attacks: 0, firstAttack: null, lastAttack: null, shieldUses: 0, shieldHits: 0, glassBreaks: 0, maxObscure: 0,
-    slams: 0, arrows: 0, arrowsStreak: 0, maxArrowsStreak: 0, bombs: 0, bombKills: 0, biggestBomb: 0, mends: 0 };
+    gearChanges: 0, holeFalls: 0, trapHits: 0, slams: 0, arrows: 0, arrowsStreak: 0, maxArrowsStreak: 0, bombs: 0, bombKills: 0, biggestBomb: 0, mends: 0 };
 }
 function noteAttack() {
   stats.attacks++;
@@ -2775,13 +3142,23 @@ function noteAttack() {
 }
 function placeFlag() {
   // always far away: at least a 1.5-minute walk at full speed (about 585 m), a little further at random
-  const a = Math.random() * Math.PI * 2, d = PLAYER_SPEED * FLAG_MIN_WALK * (1 + Math.random() * 0.15);
-  flag.x = player.x + Math.cos(a) * d;
-  flag.z = player.z + Math.sin(a) * d;
+  for (let k = 0; k < 60; k++) {
+    const a = Math.random() * Math.PI * 2, d = PLAYER_SPEED * FLAG_MIN_WALK * (1 + Math.random() * 0.15);
+    flag.x = player.x + Math.cos(a) * d;
+    flag.z = player.z + Math.sin(a) * d;
+    if (!riverAt(flag.x, flag.z, 26)) break;      // never by the water
+  }
   flag.active = true;
   addFlat(flag.x, flag.z);                 // it stands in a level clearing
   flagG.position.set(flag.x, groundH(flag.x, flag.z), flag.z);
   flagG.visible = true;
+  // the table stands off to the side of the way you'll come in, its front towards the flag
+  const ta = Math.atan2(player.z - flag.z, player.x - flag.x) + (Math.random() < 0.5 ? -1 : 1) * 1.1, tx = Math.cos(ta), tz = Math.sin(ta);
+  table.x = flag.x + tx * TABLE_AT; table.z = flag.z + tz * TABLE_AT;
+  tableG.position.set(tx * TABLE_AT, 0, tz * TABLE_AT);
+  tableG.rotation.y = Math.atan2(-tx, -tz);
+  tableSolids = [-0.8, 0, 0.8].map(q => ({ x: table.x + tz * q, z: table.z - tx * q, r: 0.5, h: 1 }));
+  gatherWorld(player.x, player.z);
   safeDome.material.opacity = 0;
 }
 function beginRound() {
@@ -2807,14 +3184,14 @@ function updateRound(dt) {
   const p = player;
   if (!safe && Math.hypot(p.x - flag.x, p.z - flag.z) < 3.2) startSafe();
   if (!safe) return;
-  safe.t += dt;
+  if (safe.picked || !atTable()) safe.t += dt;           // the zone waits while you stand at the table, until you've chosen
   if (p.hp < MAX_HP) {                                   // the safe zone mends your weapon
     if (weapon.kind === 'whip') {
       safe.tick -= dt;
       if (safe.tick <= 0) { p.hp = Math.min(MAX_HP, p.hp + 10); safe.tick = 0.3; p.bladeFlash = 0.12; }
     } else { p.hp = Math.min(MAX_HP, p.hp + 35 * dt); p.bladeFlash = Math.max(p.bladeFlash, 0.05); }
   }
-  // the zone fades and the next round begins straight away, with the same gear
+  // the zone fades and the next round begins straight away, with whatever gear you hold
   if (safe.t >= SAFE_HOLD + SAFE_FADE) { flag.active = false; flagG.visible = false; safe = null; beginRound(); }
 }
 function updateFlagVisual() {
@@ -2995,14 +3372,14 @@ const DETAIL = {
   shield: {
     tower: { tag: 'A wall with a full map', traits: [
       ['Info readability', 'Easy: a big face and a wide view', true],
-      ['Level of detail', 'Full: the land, the way to the flag, enemies and their types', true],
+      ['Level of detail', 'Full: the land with its rivers, bridges, walls, holes and traps, the way to the flag, enemies and their types', true],
       ['Obstruction of information', 'It takes many hits to cover the map completely', true],
       ['Raise', 'Slow', false],
       ['Double jump', 'Weaker', false],
       ['Slam', 'Wide', true]] },
     round: { tag: 'Quick, with a fair map', traits: [
       ['Info readability', 'Normal', null],
-      ['Level of detail', 'The land, the way to the flag and enemies, but not their types', null],
+      ['Level of detail', 'The land with its rivers, bridges, walls, holes and traps, the way to the flag and enemies, but not their types', null],
       ['Obstruction of information', 'A few hits cover the map completely', null],
       ['Raise', 'Quick', true],
       ['Double jump', 'Normal', null],
@@ -3044,20 +3421,40 @@ const STEPS = [
     intro: 'Kill enemies one after another without being hit to build a combo (it starts at two kills). Your combo power turns that streak into a ranged attack, or you can spend it mending your shield instead. Getting hit resets it.',
     list: () => Object.values(COMBOS), get: () => pick.combo, set: v => { pick.combo = v; }, icon: v => comboIcon(v.key) },
 ];
-let selStep = 0;
-function openSelection() {
+let selStep = 0, gearMode = false;                  // gearMode: changing gear at a table, mid-run (the difficulty stays)
+function openSelection(gear = false) {
+  gearMode = gear;
   state = 'select';
   mouseDown = false; rmbDown = false;
   for (const k in keys) keys[k] = false;
   if (document.pointerLockElement) document.exitPointerLock();
-  selStep = 0;
+  selStep = gear ? 1 : 0;
   showSelection();
+}
+function openGear() {
+  pick.weapon = weapon; pick.shield = shieldDef; pick.combo = COMBOS[comboMode]; pick.diff = diff;
+  openSelection(true);
+}
+// Back to the safe zone, with the new gear or the old; either way its timer runs on
+function closeGear(take) {
+  if (take) {
+    if (pick.weapon !== weapon || pick.shield !== shieldDef || pick.combo.key !== comboMode) stats.gearChanges++;
+    weapon = pick.weapon;
+    comboMode = pick.combo.key;
+    equip(true);
+    gburst(player.x, 1, player.z, 0xffd080, 14, 4);
+  }
+  gearMode = false;
+  if (safe) safe.picked = true;
+  hideOverlay();
+  state = 'play';
+  lockMouse();
 }
 // The build so far, across the top of every screen; finished steps can be clicked to go back
 function buildBar() {
   return '<div class="buildbar">' + STEPS.map((st, i) => {
     const v = st.get(), cls = i === selStep ? 'cur' : i < selStep ? 'done' : 'todo';
-    return `<button type="button" class="chip ${cls}" data-step="${i}"${i > selStep ? ' disabled' : ''}><span class="cn">${i + 1}. ${st.label}</span>` +
+    return `<button type="button" class="chip ${cls}" data-step="${i}"${i > selStep || (gearMode && i === 0) ? ' disabled' : ''}><span class="cn">${i + 1}. ${st.label}</span>` +
       `<span class="cv">${i <= selStep || selStep >= STEPS.length ? v.name : '—'}</span></button>`;
   }).join('<span class="arrow">&rsaquo;</span>') +
     `<span class="arrow">&rsaquo;</span><button type="button" class="chip ${selStep >= STEPS.length ? 'cur' : 'todo'}" data-step="${STEPS.length}" disabled><span class="cn">5. Confirm</span><span class="cv">Controls</span></button></div>`;
@@ -3107,6 +3504,11 @@ function pvMapTexture(def) {
   g.fillStyle = def.glass ? 'rgba(10,30,40,0.55)' : '#170b0d';
   g.fillRect(0, 0, S, S);
   if (def.topo) drawTopo(g, S, (u, v) => Math.sin(u * 5.2 + 0.6) * 1.9 + Math.cos(v * 6 + u * 2.4) * 1.7);
+  if (def.topo) {
+    mapRiver(g, S, Array.from({ length: 14 }, (_, i) => [i / 13 * S, S * (0.27 + Math.sin(i * 0.55) * 0.05)]), S * 0.06);
+    mapBridge(g, S, [S * 0.655, S * 0.19], [S * 0.645, S * 0.34], S * 0.04);
+    mapWall(g, S, [S * 0.16, S * 0.66], [S * 0.34, S * 0.86]); mapHole(g, S, S * 0.74, S * 0.62, S * 0.03); mapTrap(g, S, S * 0.36, S * 0.5);
+  }
   g.strokeStyle = def.glass ? 'rgba(190,240,255,0.3)' : 'rgba(255,110,90,0.22)';
   g.lineWidth = 2;
   for (const k of [0.33, 0.66, 1]) { g.beginPath(); g.arc(C, C, R * k, 0, Math.PI * 2); g.stroke(); }
@@ -3232,7 +3634,7 @@ function showSelection() {
   const html = `<div class="pick build">` + buildBar() +
     `<h2>${st.title}</h2><p class="intro">${st.intro}</p>` +
     `<div class="selmain"><div class="opts">${opts}</div><div class="detail ${st.kind}">${detailHTML(st, cur)}</div></div>` +
-    `<div class="nav">${selStep > 0 ? '<button type="button" class="back">&lsaquo; Back</button>' : ''}<button type="button" class="begin next">${next}</button></div>` +
+    `<div class="nav">${gearMode ? '<button type="button" class="back keep">Keep my gear</button>' : ''}${selStep > (gearMode ? 1 : 0) ? '<button type="button" class="back prev">&lsaquo; Back</button>' : ''}<button type="button" class="begin next">${next}</button></div>` +
     (st.kind === 'weapon' ? `<div class="secret" hidden><b>Hidden settings</b><label>Glass shield rebuild time <input type="number" min="0.5" max="60" step="0.5" value="${settings.glassRebuild}"> seconds</label><button class="save" type="button">Save</button></div>` : '') +
     `</div>`;
   showOverlay(html);
@@ -3254,7 +3656,9 @@ function showSelection() {
     if (i <= selStep) { selStep = i; showSelection(); }
   }));
   ov.querySelector('.next').addEventListener('click', () => { selStep++; showSelection(); });
-  const back = ov.querySelector('.back');
+  const keep = ov.querySelector('.keep');
+  if (keep) keep.addEventListener('click', () => closeGear(false));
+  const back = ov.querySelector('.prev');
   if (back) back.addEventListener('click', () => { selStep--; showSelection(); });
   if (st.kind === 'weapon') {
     hookSecret(ov);
@@ -3279,11 +3683,11 @@ function hookSecret(ov) {
 // Last screen: the whole build, and the controls as they apply to it
 function showConfirm() {
   selStep = STEPS.length;
-  const tiles = STEPS.map((st, i) => `<button type="button" class="tile" data-step="${i}"><span class="tk">${st.label}</span><span class="ti">${st.icon(st.get())}</span><b>${st.get().name}</b><span class="tc">Change</span></button>`).join('');
+  const tiles = STEPS.map((st, i) => `<button type="button" class="tile" data-step="${i}"${gearMode && i === 0 ? ' disabled' : ''}><span class="tk">${st.label}</span><span class="ti">${st.icon(st.get())}</span><b>${st.get().name}</b><span class="tc">${gearMode && i === 0 ? 'Stays the same' : 'Change'}</span></button>`).join('');
   const html = `<div class="pick build confirm">` + buildBar() +
-    `<h2>Your build</h2><div class="tiles">${tiles}</div>` +
+    `<h2>${gearMode ? 'Your new gear' : 'Your build'}</h2><div class="tiles">${tiles}</div>` +
     `<div class="plabel">Controls for this build</div>` + controlsHTML(pick) +
-    `<div class="nav"><button type="button" class="back">&lsaquo; Back</button><button type="button" class="begin go-play">Begin</button></div></div>`;
+    `<div class="nav"><button type="button" class="back">&lsaquo; Back</button><button type="button" class="begin go-play">${gearMode ? 'Take this gear' : 'Begin'}</button></div></div>`;
   showOverlay(html);
   hud.overlay.classList.add('interactive');
   const ov = hud.overlay;
@@ -3293,6 +3697,7 @@ function showConfirm() {
   }));
   ov.querySelector('.back').addEventListener('click', () => { selStep = STEPS.length - 1; showSelection(); });
   ov.querySelector('.go-play').addEventListener('click', () => {
+    if (gearMode) { closeGear(true); return; }
     weapon = pick.weapon;
     comboMode = pick.combo.key;
     diff = pick.diff;
@@ -3304,11 +3709,15 @@ function showConfirm() {
   });
 }
 
-function equip() {
-  const p = player;
+function equip(midRun = false) {
+  const p = player, same = midRun && pick.shield === shieldDef;
   applyWeaponLook();
+  whipRope.ready = false;
+  p.swinging = false; p.heavy = null; p.aiming = false; p.thrust = 0; p.cd = 0;
+  if (midRun) p.hp = weapon.kind === 'whip' ? Math.ceil(p.hp / 10) * 10 : p.hp;      // the weapon changes, its health carries over (whole links for the whip)
+  else p.hp = MAX_HP;
+  if (same) { p.dispLen = weaponLen(); p.whipBuf = 0; return; }                       // the same shield keeps its scuffs
   buildShield(pick.shield);
-  p.hp = MAX_HP;
   p.dispLen = weaponLen();
   p.whipBuf = 0;
   p.obscure = 0; p.shieldBroken = false; p.shieldRebuild = 0; p.blockBlend = 0; p.blocking = false; p.shieldPop = 0;
@@ -3323,6 +3732,8 @@ function playerId() {                              // anonymous id, so runs from
     return id;
   } catch (e) { return 'unknown'; }
 }
+// Gear can change between rounds: every piece used, in order
+const gearUsed = key => stats.rounds.map(r => r[key]).filter((v, i, a) => i === 0 || v !== a[i - 1]).join(' → ');
 function saveRunToLog() {
   const s = stats, r2 = v => Math.round(v * 100) / 100;
   const record = {
@@ -3337,26 +3748,29 @@ function saveRunToLog() {
     avgSecBetweenAttacks: s.attacks > 1 ? r2((s.lastAttack - s.firstAttack) / (s.attacks - 1)) : null,
     attacks: s.attacks,
     groundSlams: s.slams,
-    // the full build picked for this run, so every other stat can be compared against it
+    // the full build for this run, so every other stat can be compared against it; changed gear shows as "Sword → Mace"
     difficulty: diff.name,
-    weapon: weapon.name,
-    shield: shieldDef.name,
-    comboPower: COMBOS[comboMode].name,
-    build: [diff.name, weapon.name, shieldDef.name, COMBOS[comboMode].name].join(' · '),
+    weapon: gearUsed('weapon'),
+    shield: gearUsed('shield'),
+    comboPower: gearUsed('combo'),
+    build: [diff.name, gearUsed('weapon'), gearUsed('shield'), gearUsed('combo')].join(' · '),
+    gearChanges: s.gearChanges,
+    holeFalls: s.holeFalls,
+    trapHits: s.trapHits,
     boltsThrown: s.arrows,
     maxBoltsBetweenComboResets: s.maxArrowsStreak,
     comboBombs: s.bombs,
     biggestComboBomb: s.biggestBomb,
     comboBombKills: s.bombKills,
     comboSpentMending: s.mends,
-    comboUsedOnAttacks: comboMode === 'bomb' ? s.bombs : s.arrows,
+    comboUsedOnAttacks: s.bombs + s.arrows,
     comboUsedOnShield: s.mends,
     shieldRaises: s.shieldUses,
     shieldHits: s.shieldHits,
     worstMapLossPct: Math.round(s.maxObscure * 100),
     glassShatters: s.glassBreaks,
     glassRebuildSec: settings.glassRebuild,
-    rounds: s.rounds.map(r => ({ round: r.n, weapon: r.weapon, shield: r.shield, shieldRaises: r.shieldUses, shieldHits: r.shieldHits,
+    rounds: s.rounds.map(r => ({ round: r.n, weapon: r.weapon, shield: r.shield, comboPower: r.combo, shieldRaises: r.shieldUses, shieldHits: r.shieldHits,
       mapLossPct: Math.round(r.obscure * 100), timeToFlagSec: r.time !== null ? r2(r.time) : null,
       diedAfterSec: r.time === null ? r2(elapsed - roundStart) : null })),
   };
@@ -3378,18 +3792,19 @@ function showDeathScreen() {
     ['Survived', fmtTime(elapsed)], ['Rounds survived', done.length],
     ['Enemies killed', kills], ['Max combo', bestCombo],
     ['Avg. time between attacks', avg], ['Ground slams', s.slams],
-    ['Difficulty', diff.name], ['Weapon', weapon.name],
-    ['Shield', shieldDef.name], ['Combo power', COMBOS[comboMode].name],
-    ['Lightning/bomb use', (comboMode === 'bomb' ? s.bombs + (s.bombs === 1 ? ' bomb' : ' bombs') : s.arrows + (s.arrows === 1 ? ' bolt' : ' bolts')) + ' · ' + s.mends + (s.mends === 1 ? ' shield fix' : ' shield fixes')],
+    ['Difficulty', diff.name], ['Weapon', gearUsed('weapon')],
+    ['Shield', gearUsed('shield')], ['Combo power', gearUsed('combo')], ['Gear changes', s.gearChanges],
+    ['Falls into holes', s.holeFalls], ['Hits from traps', s.trapHits],
+    ['Lightning/bomb use', [(s.arrows || !s.bombs && comboMode === 'bolts') && s.arrows + (s.arrows === 1 ? ' bolt' : ' bolts'), (s.bombs || !s.arrows && comboMode === 'bomb') && s.bombs + (s.bombs === 1 ? ' bomb' : ' bombs')].filter(Boolean).join(', ') + ' · ' + s.mends + (s.mends === 1 ? ' shield fix' : ' shield fixes')],
     ['Times the shield was raised', s.shieldUses], ['Hits taken on the shield', s.shieldHits],
     ['Worst map loss', pct(s.maxObscure)], ['Times the glass shield shattered', s.glassBreaks],
   ];
-  const table = s.rounds.map(r => `<tr><td>${r.n}</td><td>${r.weapon}</td><td>${r.shield}</td><td>${r.shieldUses}</td><td>${r.shieldHits}</td><td>${pct(r.obscure)}</td>` +
+  const table = s.rounds.map(r => `<tr><td>${r.n}</td><td>${r.weapon}</td><td>${r.shield}</td><td>${r.combo}</td><td>${r.shieldUses}</td><td>${r.shieldHits}</td><td>${pct(r.obscure)}</td>` +
     `<td>${r.time !== null ? fmtTime(r.time) : 'fell after ' + fmtTime(elapsed - roundStart)}</td></tr>`).join('');
   showOverlay(
     '<div class="death"><h1>YOUR WEAPON IS GONE</h1>' +
     '<div class="stats">' + rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('') + '</div>' +
-    '<table><tr><th>Round</th><th>Weapon</th><th>Shield</th><th>Shield raised</th><th>Shield hits</th><th>Map lost</th><th>Time to flag</th></tr>' + table + '</table>' +
+    '<table><tr><th>Round</th><th>Weapon</th><th>Shield</th><th>Combo</th><th>Shield raised</th><th>Shield hits</th><th>Map lost</th><th>Time to flag</th></tr>' + table + '</table>' +
     `<p class="logged">${saved ? 'This run was saved to the research log.' : 'This browser blocked saving to the research log.'}</p>` +
     '<div class="endnav"><button type="button" class="begin newrun">New Run</button>' +
     '<a class="loglink" href="log.html" target="_blank" rel="noopener">Open log</a></div>' +
@@ -3422,6 +3837,7 @@ function init() {
     y: 0, gy: groundH(0, 0), vy: 0, grounded: true,      // y: height above the ground; gy: the ground under your feet
     landT: 0, heavy: null, heavyCd: 0, stab: 0, thrust: 0,
     aiming: false, aimBlend: 0, boltCd: 0, throwT: 0, bombThrowT: 0, mending: false, mendT: 0, mendBlend: 0, jumps: 0, flipT: 0,
+    pit: null, pitFree: null, climb: 0, climbY: 0, climbOut: 0, pitBlend: 0, camOff: 0, rootT: 0,
     blocking: false, blockBlend: 0, obscure: 0, shieldBroken: false, shieldRebuild: 0, shieldPop: 0, whipBuf: 0,
     spinYaw: 0, sTrailA: 0, sFrom: 0, sTo: 0,
     px: 0, pz: 0, pvf: 0, prevYaw: 0,
@@ -3449,6 +3865,7 @@ let warmed = false;
 function warmUp() {
   if (warmed) return;
   warmed = true;
+  dressTable();
   const hold = new THREE.Group();
   for (const [T, build] of [[SKITTER, buildSkitter], [DUSKTOAD, buildDusktoad], [HUSK, buildHusk]]) {
     const e = build(false);
@@ -3861,6 +4278,7 @@ function swing() {
   if (state !== 'play' || player.swinging || player.heavy || player.cd > 0 || player.blocking) return;
   const p = player;
   noteAttack();
+  climbStep();
   p.swinging = true;
   p.swingT = 0;
   p.swingDir *= -1;
@@ -3873,6 +4291,33 @@ function swing() {
   if (weapon.kind === 'whip') p.bladeYaw = p.prevBladeYaw = 0.04;   // a lash starts from in front, not from the side
 }
 
+// Stuck in a hole: each strike of the weapon cuts a foothold in the wall and lifts you, until you can climb out
+const CLIMB = { whip: 5, sword: 4, mace: 3 };
+function climbStep() {
+  const p = player;
+  if (!p.pit || !p.grounded) return;
+  p.climb++;
+  const f = fwd(camYaw);
+  burst(p.x + f.x * 0.9, p.gy + 1.2, p.z + f.z * 0.9, 0x8a6a4a, 14, 3);
+  burst(p.x + f.x * 0.9, p.gy + 1.2, p.z + f.z * 0.9, 0xffc080, 5, 4);
+  shake = Math.max(shake, 0.12);
+  if (p.climb >= CLIMB[weapon.kind]) p.climbOut = weapon.time * 0.7;
+}
+function updateClimb(dt) {
+  const p = player, q = p.pit;
+  if (!q) return;
+  p.climbY = lerp(p.climbY, p.climb / CLIMB[weapon.kind] * (PIT_DEPTH - 0.5), Math.min(1, dt * 7));
+  const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz), room = q.r - 0.55;
+  if (d > room) { p.x = q.x + dx / d * room; p.z = q.z + dz / d * room; }
+  if (p.climb >= CLIMB[weapon.kind] && (p.climbOut -= dt) <= 0) {                // up and over the edge, the way you're looking
+    const f = fwd(camYaw), rise = q.rim - p.gy;
+    p.pit = null; p.pitFree = q;
+    p.camOff -= rise; p.gy = q.rim; p.y = 0.05; p.vy = 6; p.grounded = false; p.jumps = 1;
+    p.kbx = f.x * 21; p.kbz = f.z * 21; p.inv = Math.max(p.inv, 0.5);
+    gburst(p.x, 0.2, p.z, 0x6a5038, 16, 4);
+  }
+}
+
 // Low health turns the wide sweep into a forward stab (0 = sweep, 1 = full stab)
 const stabAmount = () => weapon.kind === 'sword' ? clamp((45 - player.hp) / 30, 0, 1) : 0;   // swords only
 const swingArc = () => SWING_ARC * (1 - player.stab) + 0.3 * player.stab;
@@ -3880,7 +4325,7 @@ const swingArc = () => SWING_ARC * (1 - player.stab) + 0.3 * player.stab;
 // Jump from the ground, or once more in mid-air (double jump with a forward flip)
 function jump() {
   const p = player;
-  if (state !== 'play' || p.heavy) return;
+  if (state !== 'play' || p.heavy || p.pit || p.rootT > 0) return;       // no jumping out of a hole or a trap's jaws
   if (p.grounded) {
     p.vy = JUMP_VEL;
     p.jumps = 1;
@@ -3972,7 +4417,9 @@ function spawnPoint() {
   const a = ahead ? heading + (Math.random() - 0.5) * 2.4 : Math.random() * Math.PI * 2;
   const d = ENEMY_FOG_FAR - 8 + Math.random() * 8;   // out in the thick of the fog, so they never pop into view
 
-  return { x: player.x + Math.cos(a) * d, z: player.z + Math.sin(a) * d };
+  const at = { x: player.x + Math.cos(a) * d, z: player.z + Math.sin(a) * d };
+  riverBlock(at, 1.2);
+  return at;
 }
 
 function setState(e, s) { e.state = s; e.stateT = 0; }
@@ -4020,7 +4467,7 @@ function damagePlayer(e) {
   // diving into and landing a ground slam can't be interrupted
   if (p.heavy && (p.heavy.phase === 'plunge' || p.heavy.phase === 'slammed')) return;
   // a raised shield takes hits from the front instead of your weapon
-  if (p.blockBlend > 0.6 && !p.shieldBroken) {
+  if (!e.trap && p.blockBlend > 0.6 && !p.shieldBroken) {
     const f = fwd(p.faceYaw), dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
     if ((dx * f.x + dz * f.z) / d > 0.34) { shieldHit(e); return; }
   }
@@ -4111,7 +4558,8 @@ function update(dt) {
   const moving = mf !== 0 || mr !== 0;
   let mvx = 0, mvz = 0;
   if (moving) { const l = Math.hypot(mf, mr); mvx = (f.x * mf + r.x * mr) / l; mvz = (f.z * mf + r.z * mr) / l; }
-  const spd = PLAYER_SPEED * (p.heavy ? 0.25 : p.swinging ? 0.55 : p.aiming ? 0.6 : p.mending ? 0.3 : p.blocking ? shieldDef.slow : 1);
+  p.rootT = Math.max(0, p.rootT - dt);
+  const spd = PLAYER_SPEED * (p.rootT > 0 ? 0 : p.pit ? 0.5 : p.heavy ? 0.25 : p.swinging ? 0.55 : p.aiming ? 0.6 : p.mending ? 0.3 : p.blocking ? shieldDef.slow : 1);
   p.x += mvx * spd * dt + p.kbx * dt;
   p.z += mvz * spd * dt + p.kbz * dt;
   p.kbx *= Math.pow(0.002, dt); p.kbz *= Math.pow(0.002, dt);
@@ -4130,9 +4578,16 @@ function update(dt) {
 
 
   // Jumping
-  pushOut(p, p.r, p.y, dt, 0);                 // stones and ruins are solid
-  const gy = groundH(p.x, p.z);
-  if (!p.grounded) p.y -= gy - p.gy;           // in the air your arc is your own; the hills rise and fall beneath it
+  if (!p.pit) { pushOut(p, p.r, p.y, dt, 0); riverBlock(p, p.r); }     // stones, ruins and walls are solid, and water can't be crossed
+  updateClimb(dt);
+  if (p.pitFree && Math.hypot(p.x - p.pitFree.x, p.z - p.pitFree.z) > p.pitFree.r) p.pitFree = null;
+  const over = pitAt(p.x, p.z, p.pitFree);
+  const gy = p.pit ? p.pit.floor + p.climbY : over ? over.floor : groundH(p.x, p.z, p.pitFree), drop = p.gy - gy;
+  if (Math.abs(drop) > 0.5) p.camOff += drop * 0.4;                          // the camera eases over sudden steps
+  if (!p.grounded) p.y += drop;                // in the air your arc is your own; the hills rise and fall beneath it
+  else if (drop > 0.5 && !p.pit) { p.y = drop; p.vy = 0; p.grounded = false; p.jumps = 1; }     // stepped off an edge
+  if (!p.pit && over && gy + p.y < over.rim - 0.5) { p.pit = over; p.climb = 0; p.climbY = 0; p.climbOut = 0; stats.holeFalls++; }
+  p.camOff *= Math.pow(0.01, dt);
   p.gy = gy;
   const wasAir = !p.grounded;
   p.vy -= GRAVITY * dt;
@@ -4244,6 +4699,7 @@ function update(dt) {
         h.phase = 'spin';
         h.hits = h.full ? 2 : 1;
         noteAttack();
+        climbStep();
         h.a = h.prevA = 0;
         swingId++;
         p.sFrom = p.faceYaw - Math.PI / 2;
@@ -4311,6 +4767,8 @@ function update(dt) {
   playerG.updateMatrixWorld(true);
   tipAnchor.getWorldPosition(tipWorld);
 
+  updateTraps(dt);
+  if (state !== 'play') return;
   updateEnemies(dt);
   updateOrbs(dt);
 
@@ -4327,14 +4785,43 @@ function update(dt) {
   if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
 }
 
+// Across a river from you, enemies make for the bridge that gets them to you soonest
+function wayAcross(e, strip) {
+  const a = stripOf(e.x, e.z);
+  if (a === strip) return null;
+  const p = player, up = a < strip ? 1 : -1, k = a < strip ? a : a - 1, eu = e.x * rvC + e.z * rvS, pu = p.x * rvC + p.z * rvS;
+  let b = null, cost = 1e9;
+  for (let j = Math.floor(Math.min(eu, pu) / BRIDGE_GAP) - 1; j <= Math.ceil(Math.max(eu, pu) / BRIDGE_GAP) + 1; j++) { const q = bridgeOf(k, j), c = Math.abs(q.u - eu) + Math.abs(q.u - pu); if (c < cost) { cost = c; b = q; } }
+  const s = alongB(b, e.x, e.z) * up, off = Math.abs(acrossB(b, e.x, e.z)), go = off < 0.75 || (off < DECK && s > -b.L) ? b.L + 1 : -(b.L + 0.5);
+  return { x: b.x + b.nx * go * up, z: b.z + b.nz * go * up };
+}
 function updateEnemies(dt) {
-  const p = player;
+  const p = player, strip = stripOf(p.x, p.z);
   for (const e of enemies) {
     e.flash = Math.max(0, e.flash - dt);
     e.hurtT = Math.max(0, e.hurtT - dt);
     e.stateT += dt;
     e.x += e.vx * dt; e.z += e.vz * dt;
     e.vx *= Math.pow(0.004, dt); e.vz *= Math.pow(0.004, dt);
+    if (e.state !== 'spawn' && e.state !== 'dying') {
+      const q = e.pit || pitAt(e.x, e.z);
+      if (e.pit) {
+        const hx = e.x - q.x, hz = e.z - q.z, hd = Math.hypot(hx, hz), room = Math.max(0.3, q.r - e.r);
+        if (hd > room) { e.x = q.x + hx / hd * room; e.z = q.z + hz / hd * room; }
+        e.pitT -= dt;
+        if (e.pitT <= 0) {                                 // it claws its way out, on your side
+          const a = Math.atan2(p.z - q.z, p.x - q.x);
+          e.x = q.x + Math.cos(a) * (q.r + 0.5); e.z = q.z + Math.sin(a) * (q.r + 0.5); e.pit = null;
+          gburst(e.x, 0.2, e.z, 0x6a5038, 10, 3);
+        } else if (p.pit !== q) { if (e.state !== 'recover') setState(e, 'chase'); e.phase += dt * 9; e.yaw += dt * 1.5; continue; }
+      } else if (q) {
+        const hx = e.x - q.x, hz = e.z - q.z, hd = Math.hypot(hx, hz) || 0.01;
+        if (q === p.pit && e.state !== 'lunge' && Math.hypot(e.vx, e.vz) < 3) { e.x = q.x + hx / hd * (q.r + 0.1); e.z = q.z + hz / hd * (q.r + 0.1); }   // you're down there: it strikes from the edge
+        else { e.pit = q; e.pitT = 4; hazardHurt(e, 35); if (e.state === 'dying') continue; }
+      }
+    }
+    const held = e.rootT > 0, hx0 = e.x, hz0 = e.z;
+    if (held) e.rootT -= dt;
     const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1;
     const T = e.T;
     // "behind" = outside your view while you're aiming (the enemy sits opposite the camera's facing)
@@ -4359,7 +4846,8 @@ function updateEnemies(dt) {
       // break into a charge once close; while you aim, enemies behind you hang back instead
       // (out in the thick fog they close in faster, since they spawn far away)
       const sp = behind ? e.speed * 0.4 * diff.aggro : e.speed * (d < 8 ? 1.35 * diff.aggro : d > 34 ? 2.2 : d > 20 ? 1.6 : 1);
-      e.x += dx / d * sp * dt; e.z += dz / d * sp * dt;
+      const way = wayAcross(e, strip), wx = way ? way.x - e.x : dx, wz = way ? way.z - e.z : dz, wd = Math.hypot(wx, wz) || 1;
+      if (!held) { e.x += wx / wd * sp * dt; e.z += wz / wd * sp * dt; }
       e.phase += dt * sp * 3.2;
       if (d < e.r + p.r + T.range) {
         setState(e, 'windup');
@@ -4390,6 +4878,7 @@ function updateEnemies(dt) {
       e.x += dx / d * e.speed * 0.5 * dt; e.z += dz / d * e.speed * 0.5 * dt;
       if (e.stateT >= T.recover * diff.recover) setState(e, 'chase');
     }
+    if (held) { e.x = hx0; e.z = hz0; }
   }
 
   // Keep enemies from stacking
@@ -4404,6 +4893,8 @@ function updateEnemies(dt) {
       if (overlap > 0) { const ox = dx / d * overlap / 2, oz = dz / d * overlap / 2; a.x -= ox; a.z -= oz; b.x += ox; b.z += oz; }
     }
   }
+
+  for (const e of enemies) if (e.state !== 'dying' && e.state !== 'spawn') riverBlock(e, e.r);
 
   enemies = enemies.filter(e => {
     if (!e.dead) return true;
@@ -4640,7 +5131,7 @@ function render() {
       lean -= h * 0.9; sy *= 1 - h * 0.3; sx *= 1 + h * 0.25; sz *= 1 + h * 0.25;
     }
     if (e.state !== 'windup') e.g.position.x = e.x;
-    const egy = groundH(e.x, e.z);
+    const eg1 = groundH(e.x, e.z), egy = e.gyS = e.gyS === undefined || Math.abs(eg1 - e.gyS) < 0.35 ? eg1 : e.gyS + Math.sign(eg1 - e.gyS) * Math.min(Math.abs(eg1 - e.gyS), frameDt * 11);
     e.g.position.y = egy + y;
     e.g.position.z = e.z;
     e.g.rotation.y = e.yaw + spin;
@@ -4729,8 +5220,10 @@ function render() {
   // --- Camera: orbits behind the player, controlled by the mouse ---
   const f = fwd(camYaw), r = right(camYaw);
   // Ranged mode pulls the camera in over the shoulder
-  const dist = lerp(CAM_DIST, 3.4, p.aimBlend);
-  const back = dist * Math.cos(camPitch), up = p.gy + 1.6 + dist * Math.sin(camPitch) + p.y * 0.6;
+  // and in a hole it swings up to look down on you
+  p.pitBlend = lerp(p.pitBlend, p.pit ? 1 : 0, Math.min(1, frameDt * 5));
+  const dist = lerp(CAM_DIST, 3.4, p.aimBlend), tilt = lerp(camPitch, Math.max(camPitch, 1.02), p.pitBlend), ahead = lerp(3, 0.4, p.pitBlend);
+  const back = dist * Math.cos(tilt), up = p.gy + 1.6 + dist * Math.sin(tilt) + p.y * 0.6 + p.camOff;
   const sh = lerp(0.7, 1.05, p.aimBlend), s = shake;
   camera.position.set(
     p.x - f.x * back + r.x * sh + (Math.random() - 0.5) * s,
@@ -4738,7 +5231,7 @@ function render() {
     p.z - f.z * back + r.z * sh + (Math.random() - 0.5) * s
   );
   camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 0.5);   // never inside a hill
-  camera.lookAt(p.x + f.x * 3 + r.x * sh, p.gy + 1.3 + p.y * 0.7, p.z + f.z * 3 + r.z * sh);
+  camera.lookAt(p.x + f.x * ahead + r.x * sh, p.gy + 1.3 + p.y * 0.7 + p.camOff, p.z + f.z * ahead + r.z * sh);
   const fov = 65 - 8 * p.aimBlend + fovKick;
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   updateAimTarget();
@@ -4768,7 +5261,7 @@ buildShield(pick.shield);
 showOverlay(
   '<h1>BLADE TIDE</h1>' +
   '<p>Your weapon is your life. Every hit you take breaks a piece off it.</p>' +
-  '<p>Find the flag hidden in the fog each round: the map on your shield shows the way. Slay red blood enemies to mend your weapon.</p>' +
+  '<p>Find the flag hidden in the fog each round: the map on your shield shows the way. Rivers can only be crossed by bridge, and holes and traps lie in wait for you and your enemies alike. Slay red blood enemies to mend your weapon.</p>' +
   '<p>Pick a difficulty, a weapon, a shield and a combo power to build your fighter. The controls for your build come last.</p>' +
   '<p class="go">Click to build your fighter</p>'
 );
@@ -4796,6 +5289,7 @@ function controlsHTML(b) {
     row('<kbd>F</kbd>', `Hold: mend your ${sh} with combo`) +
     row('<kbd class="wide">Shift</kbd>', `Hold: raise your ${sh}`) +
     row('<kbd class="wide">Space</kbd>', 'Jump &middot; again for a double jump') +
+    row('<kbd>G</kbd>', 'At the table in a safe zone: change your gear') +
     row('<kbd>Esc</kbd>', 'Pause') +
     '</div>';
 }

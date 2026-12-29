@@ -23,12 +23,14 @@ One row per round. A run's overall stats are repeated on each of its rows.
 | weapon | Whip, Sword or Mace. Older runs may say Long Sword (the same sword before it was renamed) or Short Sword (since removed) (oldest runs: taken from their first round) |
 | shield | Tower Shield, Round Shield or Glass Shield (older runs: taken from their first round) |
 | comboPower | Lightning Bolts or Combo Bomb |
+| gearChanges | Times the player swapped gear at a safe zone table. When gear changed, the build, weapon, shield and comboPower columns list every piece in order, like "Sword → Mace"; the round columns show what was held in each round |
+| holeFalls, trapHits | Times the player fell into a hole, and hits taken from traps (empty for runs logged before these existed) |
 | comboUsedOnAttacks | Lightning/bomb use: how many bolts (Lightning Bolts) or bombs (Combo Bomb) were thrown |
 | comboUsedOnShield | Combo points spent fixing the shield (hold F) |
 | shieldRaises, shieldHits | Times the shield was raised, and hits it blocked |
 | worstMapLossPct | The most of the shield map that was ever blacked out |
 | glassShatters, glassRebuildSec | Glass shield breaks, and its rebuild time setting |
-| round_round, round_weapon, round_shield | The round number and that round's picks |
+| round_round, round_weapon, round_shield, round_comboPower | The round number and that round's picks (round_comboPower is empty for older runs) |
 | round_shieldRaises, round_shieldHits, round_mapLossPct | Shield use in that round |
 | round_timeToFlagSec | Time to reach the flag (empty for the round the player died in) |
 | round_diedAfterSec | Time into the round when the player died (empty for completed rounds) |
