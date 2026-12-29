@@ -231,9 +231,9 @@ function paint(mat, { scale = [4, 4, 4], amt = 0.3, bump = 0.012, rim = 0.3, rim
       else if (bump) fs = fs.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       {
         float pH = (pA * 0.7 + pB * 0.3) * ${n(bump)} * clamp(1.3 - vViewPosition.z * 0.05, 0.0, 1.0);
-        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-        float det = dot(sx, r1);
-        normal = normalize(abs(det) * normal - sign(det) * (dFdx(pH) * r1 + dFdy(pH) * r2) + normal * 1e-9);
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), e1 = cross(sy, normal), e2 = cross(normal, sx);
+        float det = dot(sx, e1);
+        normal = normalize(abs(det) * normal - sign(det) * (dFdx(pH) * e1 + dFdy(pH) * e2) + normal * 1e-9);
       }`);
       if (rim) fs = fs.replace('#include <tonemapping_fragment>', `
       { float rimK = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
@@ -286,6 +286,275 @@ function creaseNormals(g, cos) {
   }
   g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
   return g;
+}
+
+// ================= Real materials: metal, paint, cloth, leather, hide, shell and bone =================
+// Each one is a pair of tiling maps drawn once at start-up:
+//   surf: height, roughness, metalness, and a last channel (how much clear coat; for cloth, where it is ripped through)
+//   tint: colour of rust, dirt, thread, scars... and in alpha, how much of the material's own colour is left
+// They are laid on from three sides, so any shape can wear them without needing its own unwrapping.
+const SURF_N = 512;
+const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+function tileNoise(fx, fy, seed, oct = 3) {
+  const N = SURF_N, out = new Float32Array(N * N);
+  let amp = 0.5, sum = 0;
+  for (let o = 0; o < oct; o++) {
+    const w = fx << o, h = fy << o, rnd = seeded(seed, o * 13 + 5), L = Float32Array.from({ length: w * h }, () => rnd());
+    const X = Array.from({ length: N }, (_, x) => { const u = x / N * w, i = Math.floor(u), f = u - i; return [i, (i + 1) % w, f * f * (3 - 2 * f)]; });
+    for (let y = 0; y < N; y++) {
+      const v = y / N * h, j = Math.floor(v), f = v - j, k = f * f * (3 - 2 * f), a = j * w, b = (j + 1) % h * w;
+      for (let x = 0; x < N; x++) {
+        const c = X[x], p = L[a + c[0]] + (L[a + c[1]] - L[a + c[0]]) * c[2], q = L[b + c[0]] + (L[b + c[1]] - L[b + c[0]]) * c[2];
+        out[y * N + x] += amp * (p + (q - p) * k);
+      }
+    }
+    sum += amp; amp *= 0.5;
+  }
+  for (let i = 0; i < out.length; i++) out[i] = clamp((out[i] / sum - 0.5) * 1.6 + 0.5, 0, 1);
+  return out;
+}
+// Draw white shapes on black, repeating across the edges; gives back brightness 0..1
+function tileMask(seed, draw) {
+  const N = SURF_N, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
+  g.fillStyle = g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { g.save(); g.translate(ox, oy); draw(g, seeded(seed, 3)); g.restore(); }
+  const d = g.getImageData(0, 0, N, N).data, out = new Float32Array(N * N);
+  for (let i = 0; i < out.length; i++) out[i] = d[i * 4] / 255;
+  return out;
+}
+// Distance to the nearest edge between scattered cells: 0 on the edge, growing towards the middle
+function tileCells(n, seed) {
+  const N = SURF_N, rnd = seeded(seed, 9), P = Array.from({ length: n * n }, () => [rnd(), rnd()]), out = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N * n, v = y / N * n, i = Math.floor(u), j = Math.floor(v);
+    let a = 9, b = 9;
+    for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) {
+      const c = P[((j + q + n) % n) * n + (i + p + n) % n], dx = i + p + c[0] - u, dy = j + q + c[1] - v, d = dx * dx + dy * dy;
+      if (d < a) { b = a; a = d; } else if (d < b) b = d;
+    }
+    out[y * N + x] = Math.sqrt(b) - Math.sqrt(a);
+  }
+  return out;
+}
+function surfTexture(data) {
+  const t = new THREE.DataTexture(data, SURF_N, SURF_N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+function bake(fn) {
+  const N = SURF_N, S = new Uint8Array(N * N * 4), T = new Uint8Array(N * N * 4);
+  const c = { h: 0, rough: 0, metal: 0, coat: 0, r: 0, g: 0, b: 0, own: 1,
+    lay(col, k) {                          // lay a colour over what is there
+      const own = this.own * (1 - k), w = 1 - own;
+      if (w > 1e-4) { const was = (1 - k) * (1 - this.own) / w, now = k / w; this.r = this.r * was + col[0] * now; this.g = this.g * was + col[1] * now; this.b = this.b * was + col[2] * now; }
+      this.own = own;
+    } };
+  for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+    c.h = 0.5; c.rough = 0.8; c.metal = 0; c.coat = 0; c.r = c.g = c.b = 20; c.own = 1;
+    fn(c, i, x, y);
+    const o = i * 4;
+    S[o] = clamp(c.h, 0, 1) * 255; S[o + 1] = clamp(c.rough, 0.04, 1) * 255; S[o + 2] = clamp(c.metal, 0, 1) * 255; S[o + 3] = clamp(c.coat, 0, 1) * 255;
+    T[o] = c.r; T[o + 1] = c.g; T[o + 2] = c.b; T[o + 3] = c.own * 255;
+  }
+  return { surf: surfTexture(S), tint: surfTexture(T) };
+}
+// A long pointed tear between two spots, with ragged edges
+function tear(g, rnd, x, y, a, len, w) {
+  const ca = Math.cos(a), sa = Math.sin(a), n = 9;
+  g.beginPath();
+  for (let k = 0; k <= n * 2; k++) {
+    const u = k <= n ? k / n : 2 - k / n, s = k <= n ? 1 : -1, d = s * Math.sin(u * Math.PI) * w * (0.6 + rnd() * 0.8), l = (u - 0.5) * len;
+    g.lineTo(x + ca * l - sa * d, y + sa * l + ca * d);
+  }
+  g.closePath(); g.fill();
+}
+// Thread pulled across a line, stitch after stitch; along: running stitches that follow it instead
+function sew(g, rnd, x, y, a, len, step, size, along) {
+  for (let l = -len / 2; l <= len / 2; l += step) {
+    const px = x + Math.cos(a) * l, py = y + Math.sin(a) * l, b = a + (along ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.5, s = size * (0.8 + rnd() * 0.4) / 2;
+    g.beginPath(); g.moveTo(px - Math.cos(b) * s, py - Math.sin(b) * s); g.lineTo(px + Math.cos(b) * s, py + Math.sin(b) * s); g.stroke();
+  }
+}
+// Fine, shallow scratches in every direction: only the clear coat has these
+const SCRATCHES = (() => {
+  const m = tileMask(71, (g, rnd) => {
+    for (let k = 0; k < 420; k++) {
+      const x = rnd() * SURF_N, y = rnd() * SURF_N, a = rnd() * 6.283, l = 20 + rnd() * rnd() * 190, b = (rnd() - 0.5) * 0.35;
+      g.globalAlpha = 0.25 + rnd() * 0.6; g.lineWidth = 0.6 + rnd() * rnd() * 1.6;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a + b) * l / 2, y + Math.sin(a + b) * l / 2, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+    }
+  }), smudge = tileNoise(5, 5, 72, 3), D = new Uint8Array(SURF_N * SURF_N * 4);
+  for (let i = 0; i < m.length; i++) { D[i * 4] = m[i] * 255; D[i * 4 + 1] = (0.25 + 0.3 * smudge[i] + 0.45 * m[i]) * 255; D[i * 4 + 2] = smudge[i] * 255; D[i * 4 + 3] = 255; }
+  return surfTexture(D);
+})();
+const SURFACES = (() => {
+  const wear = tileNoise(4, 4, 41, 5), grime = tileNoise(3, 3, 42, 5), grit = tileNoise(48, 48, 43, 2);
+  const RUST_D = [38, 18, 12], RUST_L = [92, 46, 24], DIRT = [52, 40, 32];
+  const rusty = (c, i, k) => {                 // rust: rough, crumbly, no shine and no longer metal
+    const g = grit[i];
+    c.lay([lerp(RUST_D[0], RUST_L[0], g), lerp(RUST_D[1], RUST_L[1], g), lerp(RUST_D[2], RUST_L[2], g)], k);
+    c.metal *= 1 - k; c.coat *= 1 - k; c.rough = lerp(c.rough, 0.97, k); c.h += (g - 0.35) * 0.3 * k;
+  };
+  const dirty = (c, i, k) => { c.lay(DIRT, k * (0.6 + grit[i] * 0.3)); c.coat *= 1 - k; c.metal *= 1 - k * 0.8; c.rough = lerp(c.rough, 0.98, k); };
+
+  const nicks = tileMask(44, (g, rnd) => { for (let k = 0; k < 60; k++) { g.globalAlpha = 0.4 + rnd() * 0.6; g.lineWidth = 1 + rnd() * 2; const x = rnd() * SURF_N, y = rnd() * SURF_N, a = rnd() * 6.283, l = 15 + rnd() * 70; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } });
+  const metal = bake((c, i) => {
+    c.metal = 1; c.h = 0.5 - nicks[i] * 0.25; c.rough = 0.16 + 0.26 * grime[i] + 0.2 * nicks[i];
+    dirty(c, i, smooth(0.62, 0.8, grime[i]) * 0.8);
+    rusty(c, i, smooth(0.68, 0.77, wear[i] * 0.85 + grit[i] * 0.15));
+  });
+  const chips = tileMask(45, (g, rnd) => {
+    for (let k = 0; k < 26; k++) { const x = rnd() * SURF_N, y = rnd() * SURF_N, r = 4 + rnd() * rnd() * 34; g.beginPath(); for (let q = 0; q < 9; q++) { const a = q / 9 * 6.283, d = r * (0.45 + rnd() * 0.75); g.lineTo(x + Math.cos(a) * d * 1.3, y + Math.sin(a) * d); } g.closePath(); g.fill(); }
+    for (let k = 0; k < 16; k++) { g.lineWidth = 1.5 + rnd() * 3; const x = rnd() * SURF_N, y = rnd() * SURF_N, a = rnd() * 6.283, l = 30 + rnd() * 110; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }   // gouges
+  });
+  const paintwork = bake((c, i) => {
+    const chip = Math.max(chips[i], smooth(0.75, 0.77, wear[i] * 0.9 + grit[i] * 0.1));
+    c.h = 0.75 - chip * 0.45; c.coat = 1 - chip; c.rough = lerp(0.5, 0.24 + grit[i] * 0.2, chip); c.metal = chip;
+    c.lay([176, 182, 194], chip);
+    rusty(c, i, chip * smooth(0.45, 0.6, wear[i]) );                                     // bare spots rust where the wear is worst
+    c.lay(RUST_L, (1 - chip) * smooth(0.6, 0.69, wear[i]) * 0.45);                        // and stain the paint around them
+    dirty(c, i, smooth(0.58, 0.8, grime[i]) * 0.85);
+  });
+
+  // cloth: coarse weave; tears left open, tears sewn shut, sewn-on patches
+  const THREAD = [150, 130, 100], PATCH = [84, 58, 44], OPEN = [[120, 130, 1.25, 120, 13], [380, 330, 1.75, 150, 15], [250, 470, 1.4, 70, 8]], SHUT = [[300, 90, 0.5, 130], [90, 340, -0.95, 150], [450, 190, 1.35, 100]];
+  const patches = [[205, 260, 88, 74, 0.2], [455, 455, 70, 84, -0.25]];
+  const quad = (g, [x, y, w, h, a], f) => { g.save(); g.translate(x, y); g.rotate(a); f(w, h); g.restore(); };
+  const hole = tileMask(51, (g, rnd) => OPEN.forEach(o => tear(g, rnd, ...o)));
+  const fray = tileMask(51, (g, rnd) => { g.shadowColor = '#fff'; g.shadowBlur = 9; OPEN.forEach(o => tear(g, rnd, o[0], o[1], o[2], o[3] + 16, o[4] + 4)); });
+  const seam = tileMask(52, (g, rnd) => { SHUT.forEach(s => tear(g, rnd, s[0], s[1], s[2], s[3], 4)); g.lineWidth = 3; patches.forEach(p => quad(g, p, (w, h) => g.strokeRect(-w / 2, -h / 2, w, h))); });
+  const patch = tileMask(53, g => patches.forEach(p => quad(g, p, (w, h) => g.fillRect(-w / 2, -h / 2, w, h))));
+  const thread = tileMask(54, (g, rnd) => {
+    g.lineWidth = 4.5;
+    SHUT.forEach(s => sew(g, rnd, s[0], s[1], s[2], s[3] * 0.9, 17, 26));
+    patches.forEach(p => quad(g, p, (w, h) => { for (const [x, y, a, l] of [[0, -h / 2, 0, w], [0, h / 2, 0, w], [-w / 2, 0, 1.571, h], [w / 2, 0, 1.571, h]]) sew(g, rnd, x, y, a, l * 0.86, 16, 14); }));
+    OPEN.slice(0, 2).forEach(o => sew(g, rnd, o[0] + Math.cos(o[2]) * o[3] * 0.44, o[1] + Math.sin(o[2]) * o[3] * 0.44, o[2], 24, 12, 26));     // a mend that didn't hold
+  });
+  const cloth = bake((c, i, x, y) => {
+    const u = x / SURF_N * 64, v = y / SURF_N * 64, over = (Math.floor(u) + Math.floor(v)) & 1, w = Math.sin(Math.PI * ((over ? u : v) % 1)) * (0.75 + 0.25 * Math.sin(Math.PI * ((over ? v : u) % 1)));
+    const slub = grit[i], p = patch[i], th = thread[i];
+    c.h = 0.25 + 0.3 * w + 0.1 * slub + 0.15 * p - 0.3 * seam[i] + 0.4 * th; c.rough = 0.98 - 0.12 * w - 0.2 * th;
+    c.coat = 1 - hole[i];
+    c.lay([12, 9, 11], (1 - w) * 0.26);
+    c.lay(PATCH, p * 0.7);
+    c.lay([10, 7, 8], seam[i] * 0.85);
+    c.lay([150, 132, 108], fray[i] * (0.2 + 0.5 * smooth(0.4, 0.6, slub)));
+    c.lay(DIRT, smooth(0.6, 0.85, grime[i]) * 0.5);
+    c.lay(THREAD, th * 0.95);
+  });
+  const creases = tileCells(34, 55), sewn = tileMask(56, (g, rnd) => { g.lineWidth = 5; for (const y of [120, 136, 390]) sew(g, rnd, 256, y, 0, 500, 22, 13, true); });
+  const leather = bake((c, i) => {
+    const e = smooth(0, 0.22, creases[i]);
+    c.h = 0.3 + 0.25 * e + 0.1 * grit[i] + 0.35 * sewn[i]; c.rough = 0.46 + 0.22 * (1 - e) + 0.24 * wear[i];
+    c.lay([10, 6, 5], (1 - e) * 0.28); c.lay([128, 92, 64], smooth(0.6, 0.8, wear[i]) * 0.35);        // rubbed pale
+    dirty(c, i, smooth(0.62, 0.85, grime[i]) * 0.7); c.lay(THREAD, sewn[i] * 0.9);
+  });
+
+  // creatures
+  const pebble = tileCells(38, 61), folds = tileCells(9, 68), wrinkle = tileNoise(9, 14, 69, 4), big = tileCells(4, 62);
+  const CUTS = [[130, 150, 0.7, 190, 9], [360, 90, 2.2, 130, 7], [330, 350, 0.25, 210, 10], [90, 410, 1.3, 120, 7]];
+  const scar = tileMask(63, (g, rnd) => { g.shadowColor = '#fff'; g.shadowBlur = 5; CUTS.forEach(s => tear(g, rnd, ...s)); });
+  const closed = tileMask(64, (g, rnd) => { CUTS.forEach(s => tear(g, rnd, s[0], s[1], s[2], s[3] * 0.94, 2.4)); });
+  const gut = tileMask(65, (g, rnd) => { g.lineWidth = 6; [0, 2].forEach(k => { const s = CUTS[k]; sew(g, rnd, s[0], s[1], s[2], s[3] * 0.82, 25, 36); }); });
+  const hide = bake((c, i) => {
+    const f = smooth(0, 0.16, folds[i] + (wrinkle[i] - 0.5) * 0.18), e = smooth(0, 0.4, pebble[i]) * 0.55 + f * 0.45, s = scar[i];
+    c.h = 0.1 + (0.2 * e + 0.25 * f + 0.25 * wrinkle[i]) * (1 - s) + 0.12 * grit[i] + 0.2 * s - 0.35 * closed[i] + 0.35 * gut[i]; c.rough = 0.42 + 0.3 * (1 - e) + 0.2 * wear[i] - 0.1 * s;
+    c.coat = 0.35 + 0.65 * smooth(0.35, 0.6, wear[i]);
+    c.lay([8, 6, 10], ((1 - e) * 0.3 + (1 - f) * 0.3 + (1 - wrinkle[i]) * 0.3) * (1 - s)); c.lay([150, 88, 84], s * 0.45); c.lay([40, 8, 12], closed[i] * 0.9);
+    dirty(c, i, smooth(0.55, 0.78, grime[i]) * 0.9 * (1 - s * 0.6)); c.lay([158, 142, 112], gut[i] * 0.95); c.coat *= 1 - gut[i];
+  });
+  const shell = bake((c, i) => {
+    const e = smooth(0, 0.05, big[i] + (wrinkle[i] - 0.5) * 0.05), chip = Math.max(chips[i] * smooth(0.4, 0.5, wear[i]), nicks[i] * 0.8);
+    c.h = 0.2 + 0.5 * e - 0.25 * chip; c.rough = lerp(0.34, 0.9, Math.max(1 - e, chip)); c.coat = e * (1 - chip);
+    c.lay([6, 10, 12], (1 - e) * 0.7 + e * 0.45 * smooth(0.35, 0.75, wrinkle[i])); c.lay([150, 142, 120], chip * 0.6);
+    dirty(c, i, smooth(0.6, 0.8, grime[i]) * 0.85);
+  });
+  const grain = tileNoise(36, 3, 66, 3), cracks = tileMask(67, (g, rnd) => { for (let k = 0; k < 22; k++) { g.lineWidth = 1 + rnd() * 2.5; let x = rnd() * SURF_N, y = rnd() * SURF_N; g.beginPath(); g.moveTo(x, y); for (let q = 0; q < 6; q++) g.lineTo(x += (rnd() - 0.5) * 16, y += 12 + rnd() * 22); g.stroke(); } });
+  const bone = bake((c, i) => {
+    c.h = 0.5 + 0.25 * grain[i] - 0.45 * cracks[i]; c.rough = 0.3 + 0.3 * grain[i] + 0.35 * cracks[i];
+    c.lay([92, 66, 42], smooth(0.45, 0.8, grain[i]) * 0.45); c.lay([24, 14, 10], cracks[i] * 0.85);
+    dirty(c, i, smooth(0.52, 0.75, grime[i]) * 0.85);
+  });
+  return { metal, paintwork, cloth, leather, hide, shell, bone };
+})();
+// Dress a material in one of the surfaces. tile: how many repeats per metre; bump: how deep its relief is, in metres.
+// coat: a clear glossy layer on top, worn by its own fine scratches. holes: cloth is really torn through.
+function surface(map, props, { tile = 1.5, bump = 0.006, amt = 0.2, rim = 0.4, rimCol = [1, 0.5, 0.4], coat = 0, holes = false, ripped = false, own = false } = {}) {
+  const n = v => Number(v).toFixed(4), Kind = coat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+  const mat = new Kind(Object.assign({ roughness: 1, metalness: 1 }, coat ? { clearcoat: coat, clearcoatRoughness: 0.1 } : {}, props));
+  const off = { value: own ? new THREE.Vector2(Math.random(), Math.random()) : new THREE.Vector2(0.13, 0.31) };       // own: every copy wears a different part of the map
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uNoise: NOISE_U, uSurf: { value: map.surf }, uTint: { value: map.tint }, uScr: { value: SCRATCHES }, uOff: off });
+    sh.vertexShader = 'varying vec3 vSP, vSN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSP = position; vSN = normal;');
+    sh.fragmentShader = `varying vec3 vSP, vSN;
+      uniform sampler2D uSurf, uTint, uScr;
+      uniform vec2 uOff;
+      vec4 lay3(sampler2D t, vec3 p, vec3 w) { return texture2D(t, p.zy + uOff) * w.x + texture2D(t, p.xz + uOff.yx) * w.y + texture2D(t, p.xy + uOff) * w.z; }
+      vec3 dent(vec3 N, vec3 pos, float h) {
+        vec3 sx = dFdx(pos), sy = dFdy(pos), e1 = cross(sy, N), e2 = cross(N, sx);
+        float det = dot(sx, e1);
+        return normalize(abs(det) * N - sign(det) * (dFdx(h) * e1 + dFdy(h) * e2) + N * 1e-9);
+      }\n` + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 sW = pow(abs(normalize(vSN)), vec3(8.0)); sW /= sW.x + sW.y + sW.z;
+      vec3 sP = vSP * ${n(tile)};
+      vec4 sS = lay3(uSurf, sP, sW), sT = lay3(uTint, sP, sW);
+      ${holes ? 'if (sS.a < 0.5) discard;' : ''}
+      float sMott = lay3(uScr, sP * 0.6, sW).b;                  // broad, brushy patches of light and dark, warm and cool
+      diffuseColor.rgb *= (1.0 + ${n(amt)} * (sMott - 0.5) * 2.4) * mix(vec3(0.92, 0.98, 1.1), vec3(1.1, 1.0, 0.9), sMott);
+      diffuseColor.rgb = mix(sT.rgb, diffuseColor.rgb, sT.a);
+      ${ripped ? 'diffuseColor.rgb *= mix(0.08, 1.0, sS.a);' : ''}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * sS.g;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * sS.b;')
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      float sNear = clamp(1.35 - vViewPosition.z * 0.05, 0.0, 1.0);
+      normal = dent(normal, -vViewPosition, sS.r * ${n(bump)} * sNear);`)
+      .replace('#include <clearcoat_normal_fragment_begin>', `#include <clearcoat_normal_fragment_begin>
+      #ifdef CLEARCOAT
+        vec4 sC = lay3(uScr, sP * 1.6, sW);
+        clearcoatNormal = dent(geometryNormal, -vViewPosition, (sS.r * ${n(bump * 0.35)} - sC.r * 0.0007) * sNear);
+      #endif`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      #ifdef CLEARCOAT
+        material.clearcoat *= sS.a;
+        material.clearcoatRoughness = clamp(material.clearcoatRoughness + sC.r * 0.3 + sC.b * 0.1, 0.05, 1.0);
+      #endif`)
+      .replace('#include <tonemapping_fragment>', `
+      { float rimK = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+        gl_FragColor.rgb += vec3(${rimCol.map(n).join(', ')}) * rimK * ${n(rim)} * (0.12 + diffuseColor.rgb * 1.6); }
+      #include <tonemapping_fragment>`);
+  };
+  const key = JSON.stringify(['surface', tile, bump, amt, rim, rimCol, !!coat, holes, ripped]);
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+// What shiny things reflect: this world's own sky, its low red sun, the cool moon opposite, and the dark ground
+function makeEnvironment(R) {
+  const s = new THREE.Scene(), m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, blending: THREE.NoBlending,
+    uniforms: { sunDir: { value: SUN_DIR } },
+    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vD; uniform vec3 sunDir;
+      void main() {
+        vec3 d = normalize(vD);
+        vec3 c = mix(vec3(0.62, 0.3, 0.26), vec3(0.16, 0.14, 0.24), smoothstep(0.0, 0.55, d.y));
+        c += vec3(0.3, 0.16, 0.16) * smoothstep(0.45, 0.75, sin(d.y * 15.0 + sin(atan(d.x, d.z) * 3.0) * 1.6)) * smoothstep(0.02, 0.2, d.y);       // cloud bands
+        c = mix(c, vec3(0.09, 0.055, 0.05), smoothstep(0.02, -0.12, d.y));
+        c += vec3(9.0, 3.8, 2.2) * pow(max(dot(d, sunDir), 0.0), 60.0);
+        c += vec3(1.6, 2.1, 3.6) * pow(max(dot(d, normalize(vec3(-sunDir.x, 0.75, -sunDir.z))), 0.0), 40.0);
+        gl_FragColor = vec4(c, 1.0);
+        #include <encodings_fragment>
+      }` });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 24), m);
+  s.add(ball);
+  const gen = new THREE.PMREMGenerator(R), env = gen.fromScene(s, 0.01, 0.1, 20).texture;
+  gen.dispose(); ball.geometry.dispose(); m.dispose();
+  return env;
 }
 
 // ================= Renderer / scene =================
@@ -362,6 +631,7 @@ addEventListener('resize', () => {
 // ================= Twilight meadow (endless) =================
 // Blood-red light from a low red moon, dim sky light from above
 const SUN_DIR = new THREE.Vector3(1, 0.35, -0.45).normalize();
+scene.environment = makeEnvironment(renderer);
 scene.add(new THREE.HemisphereLight(0x8c7ea6, 0x3a2018, 0.95));
 const sun = new THREE.DirectionalLight(0xff7448, 1.7);
 sun.castShadow = true;
@@ -1138,16 +1408,17 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ================= Player: hooded wanderer =================
 // Props (sword, quiver) keep their worn metal and leather; the figure itself is all cloth
-const mSteel = paint(new THREE.MeshStandardMaterial({ color: 0x707886, metalness: 0.3, roughness: 0.78 }), { scale: [14, 14, 5], amt: 0.35, bump: 0.004, rim: 0.7, rimCol: [1, 0.6, 0.5] });  // dull iron
-const mDark = paint(new THREE.MeshStandardMaterial({ color: 0x17181e, metalness: 0.05, roughness: 0.92 }), { scale: [12, 12, 12], amt: 0.35, bump: 0.006, rim: 0.7 });  // dark leather
-const mTrim = paint(new THREE.MeshStandardMaterial({ color: 0x9a7a48, metalness: 0.35, roughness: 0.68 }), { scale: [16, 16, 16], amt: 0.4, bump: 0.004, rim: 0.7 });  // tarnished brass
-const mRobe = paint(new THREE.MeshStandardMaterial({ color: 0x2a2734, roughness: 0.96, side: THREE.DoubleSide }), { scale: [9, 3.5, 9], amt: 0.45, bump: 0.012, rim: 1.1 });  // charcoal robe
-const mRobeRed = paint(new THREE.MeshStandardMaterial({ color: 0x74161e, roughness: 0.92, side: THREE.DoubleSide }), { scale: [9, 4, 9], amt: 0.45, bump: 0.01, rim: 0.7 }); // blood-red sash and scarf
-const mLeather = paint(new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.9 }), { scale: [13, 13, 13], amt: 0.4, bump: 0.006, rim: 0.6 });
-const mWrap = paint(new THREE.MeshStandardMaterial({ color: 0x5a5046, roughness: 0.95 }), { scale: [6, 26, 6], amt: 0.45, bump: 0.008, rim: 0.5 });                          // linen wraps
+const mSteel = surface(SURFACES.metal, { color: 0xb4bcc8, envMapIntensity: 1.5 }, { tile: 2.6, bump: 0.003, rim: 0.5, rimCol: [1, 0.6, 0.5] });       // bare iron, rusting in places
+const mDark = surface(SURFACES.leather, { color: 0x22232b }, { tile: 3, bump: 0.005, rim: 0.7 });              // dark leather
+const mTrim = surface(SURFACES.metal, { color: 0xd8a558, envMapIntensity: 1.4 }, { tile: 2.2, bump: 0.003, rim: 0.5 });       // brass
+const mRobe = surface(SURFACES.cloth, { color: 0x2c2938, side: THREE.DoubleSide, envMapIntensity: 0.6 }, { tile: 1.5, bump: 0.011, rim: 1.0, ripped: true });     // charcoal robe
+const mCoat = surface(SURFACES.cloth, { color: 0x2c2938, side: THREE.DoubleSide, envMapIntensity: 0.6 }, { tile: 1.5, bump: 0.011, rim: 1.0, holes: true });       // its loose parts, torn right through
+const mRobeRed = surface(SURFACES.cloth, { color: 0x641018, side: THREE.DoubleSide, envMapIntensity: 0.6 }, { tile: 1.7, bump: 0.01, rim: 0.7, ripped: true });    // blood-red sash and scarf
+const mLeather = surface(SURFACES.leather, { color: 0x4c3626 }, { tile: 2.6, bump: 0.006, rim: 0.6 });
+const mWrap = surface(SURFACES.cloth, { color: 0x5f5548, envMapIntensity: 0.6 }, { tile: 2.4, bump: 0.009, rim: 0.5, ripped: true });                          // linen wraps
 const mVoid = new THREE.MeshBasicMaterial({ color: 0x040204 });                                                                // darkness inside the hood
 const mGlow = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
-const playerMats = [mRobe, mRobeRed, mLeather, mWrap];
+const playerMats = [mRobe, mCoat, mRobeRed, mLeather, mWrap];
 
 const playerG = new THREE.Group();
 scene.add(playerG);
@@ -1174,7 +1445,7 @@ const torso = new THREE.Group();
 torso.position.y = 0.85;
 rig.add(torso);
 torso.add(mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.7, 28), mRobe, 0, 0.36, 0));                   // robe body
-const skirt = mesh(foldedCloth(0.31, 0.46, 0.68, 9, 0.16, 0.16), mRobe, 0, -0.26, 0);              // flared coat skirt, hanging in folds to a torn hem
+const skirt = mesh(foldedCloth(0.31, 0.46, 0.68, 9, 0.16, 0.16), mCoat, 0, -0.26, 0);              // flared coat skirt, hanging in folds to a torn hem
 torso.add(skirt);
 torso.add(mesh(new THREE.CylinderGeometry(0.315, 0.315, 0.1, 28), mRobeRed, 0, 0.04, 0));            // sash
 const sashTail = mesh(RB(0.08, 0.42, 0.03), mRobeRed, 0.18, -0.2, -0.31);
@@ -1185,7 +1456,7 @@ torso.add(mesh(RB(0.015, 0.2, 0.015), mLeather, 0, 0.62, -0.34));               
 const gem = mesh(new THREE.OctahedronGeometry(0.06), mGlow, 0, 0.5, -0.36, false);                     // glowing pendant
 torso.add(gem);
 // Shoulder mantle with a tattered edge
-torso.add(mesh(foldedCloth(0.24, 0.53, 0.36, 8, 0.12, 0.12), mRobe, 0, 0.62, 0));
+torso.add(mesh(foldedCloth(0.24, 0.53, 0.36, 8, 0.12, 0.12), mCoat, 0, 0.62, 0));
 torso.add(mesh(foldedCloth(0.4, 0.56, 0.16, 8, 0.1, 0.1), mRobeRed, 0, 0.49, 0));                    // red lining showing under it
 
 // Hood: a deep cowl open at the front, darkness inside, two burning eyes, a scarf over the mouth
@@ -1379,7 +1650,7 @@ torso.add(quiver);
 const qStrap = mesh(RB(0.05, 0.8, 0.02), mDark, 0.02, 0.38, -0.36);   // strap across the chest
 qStrap.rotation.z = -0.6;
 torso.add(qStrap);
-const mQuiver = paint(new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.9 }), { scale: [12, 6, 12], amt: 0.4, bump: 0.006, rim: 0.6 });
+const mQuiver = surface(SURFACES.leather, { color: 0x43281a, envMapIntensity: 0.7 }, { tile: 1.9, bump: 0.007, rim: 0.6 });
 quiver.add(mesh(new THREE.CylinderGeometry(0.1, 0.075, 0.62, 28, 1, true), mQuiver));                 // leather tube
 quiver.add(mesh(new THREE.CylinderGeometry(0.076, 0.076, 0.02, 28), mQuiver, 0, -0.31, 0));           // bottom cap
 for (const [y, rad] of [[0.27, 0.101], [-0.18, 0.085]]) {                                          // brass bands
@@ -1450,7 +1721,7 @@ spinTrail.visible = false;
 scene.add(spinTrail);
 
 // ================= Enemies =================
-const boneMat = paint(new THREE.MeshPhongMaterial({ color: 0xc8b89c, specular: 0x302820, shininess: 24 }), { scale: [9, 9, 9], amt: 0.4, bump: 0.008, rim: 0.5 });
+const boneMat = surface(SURFACES.bone, { color: 0x9c8c70, envMapIntensity: 0.7 }, { tile: 1.6, bump: 0.008, rim: 0.4 });
 // Eyes and their glow ignore the fog, so enemies out in the murk show up as glowing eyes
 // The glow is a soft fading sprite rather than a hard sphere
 const haloSprite = (color, opacity) => new THREE.SpriteMaterial({ map: DOT_TEX, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -1566,9 +1837,13 @@ const EG = {
   gulperArm: turned([[-0.55, 0], [-0.55, 0.13], [-0.49, 0.12], [-0.4, 0.06], [-0.24, 0.07], [-0.05, 0.13], [0.06, 0.12], [0.12, 0]]),
   gulperLeg: new THREE.IcosahedronGeometry(0.23, 2),
 };
-// Plain flat-shaded colour; each enemy gets its own copy so it can flash white when hit
-const HIDE = { scale: [7, 7, 7], amt: 0.65, bump: 0.045, rim: 1.1, rimCol: [0.9, 0.6, 0.65] };       // rough, mottled hide
-const bodyMat = (color, elite) => paint(new THREE.MeshPhongMaterial({ color: elite ? 0x6a1614 : color, specular: 0x3a3038, shininess: 30 }), HIDE);
+// Each enemy gets its own copy, so it can flash white when hit and carries its own scars
+const SKINS = {
+  husk: [SURFACES.hide, { tile: 0.75, bump: 0.03, amt: 0.4, rim: 0.9, rimCol: [0.9, 0.6, 0.65], coat: 0.25, own: true }],          // dry, thick, scarred hide
+  skitter: [SURFACES.shell, { tile: 1.1, bump: 0.02, amt: 0.35, rim: 0.8, rimCol: [0.7, 0.75, 0.8], coat: 1, own: true }],         // glossy shell, chipped and scratched
+  dusktoad: [SURFACES.hide, { tile: 1.0, bump: 0.022, amt: 0.4, rim: 0.8, rimCol: [0.8, 0.8, 0.5], coat: 0.9, own: true }],        // slick, wet skin
+};
+const bodyMat = (kind, color, elite) => surface(SKINS[kind][0], { color: elite ? 0x641210 : color, envMapIntensity: 0.55 }, SKINS[kind][1]);
 const part = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; return m; };
 // A single glowing eye shape inside a "lid" group that squashes shut to blink
 function slitEye(parent, geo, mat, x, y, z) {
@@ -1608,7 +1883,7 @@ function horn(B, x, y, z, dx, dy, dz, bend, thick) {          // a smooth curve 
 // Brute: slow, heavy, takes three hits. Raises one club arm and rakes it down, switching arms.
 const HUSK = { name: 'husk', r: 0.55, range: 1.15, reach: 1.45, windup: 0.3, lungeTime: 0.28, recover: 0.35, attack: 'claw', haloY: 2.15 };
 function buildHusk(elite) {
-  const mat = bodyMat(0x3c3260, elite);
+  const mat = bodyMat('husk', 0x332a58, elite);
   const cM = elite ? bloodGlowMat : crystalMat, eM = elite ? bloodEyeMat : huskEyeMat, hM = elite ? bloodHaloMat : huskHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
@@ -1653,7 +1928,7 @@ function buildHusk(elite) {
 // Darter: fast, dies in one hit. Spreads its hooks, then pounces.
 const SKITTER = { name: 'skitter', r: 0.42, range: 1.5, windup: 0.2, lungeSpeed: 12, lungeTime: 0.18, recover: 0.25, attack: 'pounce', haloY: 1.0 };
 function buildSkitter(elite) {
-  const mat = bodyMat(0x18505e, elite);
+  const mat = bodyMat('skitter', 0x0c3a4a, elite);
   const gM = elite ? bloodGlowMat : emberMat, eM = elite ? bloodEyeMat : skitEyeMat, hM = elite ? bloodHaloMat : skitHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
@@ -1708,7 +1983,7 @@ tongueGeo.rotateX(Math.PI / 2);
 tongueGeo.translate(0, 0, 0.5);
 const tongueTipGeo = new THREE.IcosahedronGeometry(0.1, 0);
 function buildDusktoad(elite) {
-  const mat = bodyMat(0x344c20, elite);
+  const mat = bodyMat('dusktoad', 0x2a4216, elite);
   const gM = elite ? bloodGlowMat : pustuleMat, eM = elite ? bloodEyeMat : toadEyeMat, hM = elite ? bloodHaloMat : toadHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
@@ -2113,7 +2388,21 @@ torso.add(shieldG);
 const SHIELD_BACK = new THREE.Vector3(0.08, 0.36, 0.58);    // high on the back, map facing the camera
 const SHIELD_FRONT = new THREE.Vector3(-0.14, 0.42, -0.62); // raised in front, on the left arm
 const mShieldWood = paint(new THREE.MeshStandardMaterial({ color: 0x5a3e2e, roughness: 0.85 }), { scale: [26, 4, 26], amt: 0.5, bump: 0.008, rim: 0.6 });
-const mGlass = new THREE.MeshStandardMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.3, roughness: 0.1, metalness: 0.2, emissive: 0x1a4050, side: THREE.DoubleSide, depthWrite: false });
+// painted steel under a clear coat: chipped to bare metal, rusting at the chips
+const shieldPaint = color => surface(SURFACES.paintwork, { color, envMapIntensity: 1.2 }, { tile: 1.7, bump: 0.004, amt: 0.15, rim: 0.4, coat: 1 });
+const mPaintRed = shieldPaint(0x4c0c12), mPaintBlue = shieldPaint(0x142a4c);
+// the map's own light shows through a scratched, glossy coat
+const mapFace = (map, glass) => new THREE.MeshPhysicalMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: map, roughness: 1, metalness: 0, reflectivity: 0, clearcoat: 0.22, clearcoatRoughness: 0.5, clearcoatRoughnessMap: SCRATCHES, envMapIntensity: 0.45, fog: false, transparent: glass, opacity: glass ? 0.85 : 1 });
+// many small copies of one shape, joined so they draw as one
+function studs(geo, spots, mat) {
+  const src = geo.index ? geo.toNonIndexed() : geo, P = src.attributes.position.array, N = src.attributes.normal.array, pos = [], nor = [];
+  for (const [x, y, z] of spots) for (let i = 0; i < P.length; i += 3) { pos.push(P[i] + x, P[i + 1] + y, P[i + 2] + z); nor.push(N[i], N[i + 1], N[i + 2]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return mesh(g, mat, 0, 0, 0, false);
+}
+const rivetGeo = new THREE.SphereGeometry(0.017, 10, 7).scale(1, 1, 0.7);
+const mGlass = new THREE.MeshStandardMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.3, roughness: 0.06, metalness: 0.2, envMapIntensity: 2, emissive: 0x1a4050, side: THREE.DoubleSide, depthWrite: false });
 let mapCanvas = null, mapTex = null, mapTimer = 0, blotches = [];
 function makeBlotches(seed) {
   const rnd = seeded(seed, 11), list = [];
@@ -2130,21 +2419,29 @@ function buildShield(def) {
   mapCanvas = document.createElement('canvas');
   mapCanvas.width = mapCanvas.height = def.mapRes;
   mapTex = new THREE.CanvasTexture(mapCanvas);
-  addShieldParts(shieldG, def, new THREE.MeshBasicMaterial({ map: mapTex, fog: false, transparent: !!def.glass, opacity: def.glass ? 0.85 : 1 }));
+  addShieldParts(shieldG, def, mapFace(mapTex, !!def.glass));
   blotches = makeBlotches(def.mapRes);
   mapTimer = 0;
 }
 // The shield's body and its map face (also used for the 3D model on the build screen)
 function addShieldParts(shieldG, def, faceMat) {
   if (def.shape === 'rect') {
-    shieldG.add(mesh(RB(def.w + 0.1, def.h + 0.1, 0.03), mTrim, 0, 0, -0.03));
-    shieldG.add(mesh(RB(def.w + 0.06, def.h + 0.06, 0.05), mShieldWood));
+    shieldG.add(mesh(RB(def.w + 0.18, def.h + 0.18, 0.03), mTrim, 0, 0, -0.02));
+    shieldG.add(mesh(RB(def.w + 0.145, def.h + 0.145, 0.05), mPaintRed));
+    shieldG.add(mesh(RB(def.w, def.h, 0.03), mShieldWood, 0, 0, -0.04));                                 // planks inside
+    const X = def.w / 2 + 0.037, Y = def.h / 2 + 0.037, spots = [];
+    for (const s of [-1, 1]) { for (const k of [-1, -0.5, 0, 0.5, 1]) spots.push([s * X, k * Y, 0.024]); for (const k of [-0.4, 0.4]) spots.push([k * X, s * Y, 0.024]); }
+    shieldG.add(studs(rivetGeo, spots, mSteel));
     shieldG.add(mesh(new THREE.PlaneGeometry(def.w, def.h), faceMat, 0, 0, 0.027, false));
   } else if (def.shape === 'round') {
-    const body = mesh(new THREE.CylinderGeometry(def.r + 0.04, def.r + 0.04, 0.05, 48), mShieldWood);
+    const body = mesh(new THREE.CylinderGeometry(def.r + 0.08, def.r + 0.08, 0.05, 48), mPaintBlue);
     body.rotation.x = Math.PI / 2;
     shieldG.add(body);
-    shieldG.add(mesh(new THREE.TorusGeometry(def.r + 0.035, 0.022, 12, 56), mTrim, 0, 0, 0.02));
+    const planks = mesh(new THREE.CylinderGeometry(def.r, def.r, 0.02, 40), mShieldWood, 0, 0, -0.025);
+    planks.rotation.x = Math.PI / 2;
+    shieldG.add(planks);
+    shieldG.add(mesh(new THREE.TorusGeometry(def.r + 0.082, 0.02, 12, 56), mTrim, 0, 0, 0.005));
+    shieldG.add(studs(rivetGeo, Array.from({ length: 12 }, (_, i) => { const a = (i + 0.5) / 12 * Math.PI * 2, R = def.r + 0.037; return [Math.cos(a) * R, Math.sin(a) * R, 0.024]; }), mSteel));
     shieldG.add(mesh(new THREE.CircleGeometry(def.r, 40), faceMat, 0, 0, 0.027, false));
   } else {
     const hexGeo = new THREE.CylinderGeometry(def.r, def.r, 0.03, 6);
@@ -2790,6 +3087,7 @@ function pvInit() {
   pv.renderer.setClearColor(0x000000, 0);
   pv.renderer.domElement.className = 'pv';
   pv.scene = new THREE.Scene();
+  pv.scene.environment = makeEnvironment(pv.renderer);
   pv.scene.add(new THREE.HemisphereLight(0xfff0dc, 0x2a1c22, 1.3));
   const keyL = new THREE.DirectionalLight(0xffe0c0, 1.3);
   keyL.position.set(2, 3, 4);
@@ -2863,7 +3161,7 @@ function pvBuild(kind, v) {
     model.rotation.y = -Math.PI / 2;     // the weapon lies across the card, its end to the right
     holder.rotation.z = 0.32;            // tilted up a little
   } else if (kind === 'shield') {
-    addShieldParts(model, v, new THREE.MeshBasicMaterial({ map: pvMapTexture(v), transparent: !!v.glass, opacity: v.glass ? 0.85 : 1 }));
+    addShieldParts(model, v, mapFace(pvMapTexture(v), !!v.glass));
   } else if (v.key === 'bolts') {
     const q = quiver.clone(true);
     q.visible = true;
