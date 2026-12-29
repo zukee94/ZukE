@@ -20,7 +20,7 @@ One row per round. A run's overall stats are repeated on each of its rows.
 | groundSlams | Ground slams used |
 | build | The full build in one cell: difficulty · weapon · shield · combo power (group by this to compare builds) |
 | difficulty | Easy, Normal, Hard or Nightmare (runs logged before difficulty existed count as Normal) |
-| weapon | Whip, Long Sword or Mace. Short Sword appears only in runs from before it was removed (oldest runs: taken from their first round) |
+| weapon | Whip, Sword or Mace. Older runs may say Long Sword (the same sword before it was renamed) or Short Sword (since removed) (oldest runs: taken from their first round) |
 | shield | Tower Shield, Round Shield or Glass Shield (older runs: taken from their first round) |
 | comboPower | Lightning Bolts or Combo Bomb |
 | comboUsedOnAttacks | Lightning/bomb use: how many bolts (Lightning Bolts) or bombs (Combo Bomb) were thrown |
