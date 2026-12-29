@@ -157,10 +157,7 @@ const MAX_HP = 100;
 const HOLD_TIME = 0.2;          // LMB held this long turns a swing into a charged attack
 const BOLT_SPEED = 38;          // RMB ranged mode: thrown stripe bolts
 const BOLT_COOLDOWN = 0.22;
-const SWING_TIME = 0.2;
-const WHIP_TIME = 0.46;         // a whip lash: wind back, snap forward, crack
 const SWING_ARC = Math.PI;
-const SWING_COOLDOWN = 0.1;
 const ORBS_PER_KILL = 6;        // only red "blood" enemies drop orbs; together they heal one enemy hit's worth
 const ELITE_CHANCE = 0.09;      // share of enemies that are blood enemies
 const SPIN_MIN_CHARGE = 0.25;   // RMB: hold to charge a 360° spin, release to spin
@@ -269,6 +266,7 @@ scene.add(new THREE.HemisphereLight(0x9a7a96, 0x30201c, 1.0));
 const sun = new THREE.DirectionalLight(0xff5a40, 1.15);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.normalBias = 0.05;        // no shadow stripes on slopes and rounded rocks
 Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 90 });
 scene.add(sun, sun.target);
 const moonLight = new THREE.DirectionalLight(0x6070b0, 0.4);
@@ -430,14 +428,87 @@ function grassTexture() {
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(50, 50);
+  t.repeat.set(40, 40);
   return t;
 }
-const GROUND_TILE = 4;            // 200 m plane / 50 repeats
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ map: grassTexture() }));
-ground.rotation.x = -Math.PI / 2;
+// ---- Terrain: every run rolls its own seed, so its hills, rocks, trees and ruins are new ----
+let worldSeed = 1;
+function hash2(i, j, s) {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s + worldSeed, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+const smooth5 = k => k * k * k * (k * (k * 6 - 15) + 10);
+function vnoise(x, z, s) {                       // smooth random field, 0..1
+  const i = Math.floor(x), j = Math.floor(z), u = smooth5(x - i), v = smooth5(z - j);
+  return lerp(lerp(hash2(i, j, s), hash2(i + 1, j, s), u), lerp(hash2(i, j + 1, s), hash2(i + 1, j + 1, s), u), v);
+}
+function rawHeight(x, z) {
+  const wild = lerp(0.35, 1.25, vnoise(x / 150, z / 150, 1));       // some stretches are gentle, others hilly
+  return (vnoise((x + z * 0.4) / 36, (z - x * 0.4) / 36, 2) - 0.5) * 7 * wild + (vnoise(x / 13, z / 13, 3) - 0.5) * 1.1;
+}
+// Level clearings: where the run starts, and around the flags
+const FLAT_IN = 7, FLAT_OUT = 16;
+let flats = [];
+function addFlat(x, z) { flats.push({ x, z, h: rawHeight(x, z) }); if (flats.length > 2) flats.shift(); }
+// The height of the ground at any spot: everything that stands, falls or lands asks this
+function groundH(x, z) {
+  let h = rawHeight(x, z);
+  for (const f of flats) {
+    const dx = x - f.x, dz = z - f.z, d2 = dx * dx + dz * dz;
+    if (d2 < FLAT_OUT * FLAT_OUT) h = lerp(f.h, h, smooth5(clamp((Math.sqrt(d2) - FLAT_IN) / (FLAT_OUT - FLAT_IN), 0, 1)));
+  }
+  return h;
+}
+const biomeAt = (x, z) => vnoise(x / 95, z / 95, 5);   // low: stony, middle: woods then meadow, high: bone fields
+
+// The ground mesh: a grid that follows the player in whole texture tiles. Its points always fall
+// on the same spots of the world, so the hills never swim as it moves.
+const GROUND_TILE = 4, GROUND_SIZE = 160, GROUND_SEG = 80;
+const groundGeo = new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE, GROUND_SEG, GROUND_SEG).rotateX(-Math.PI / 2);
+groundGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(groundGeo.attributes.position.count * 3), 3));
+const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ map: grassTexture(), vertexColors: true }));
 ground.receiveShadow = true;
+ground.frustumCulled = false;
 scene.add(ground);
+let groundDirty = true;
+function shapeGround(ox, oz) {
+  if (!groundDirty && ground.position.x === ox && ground.position.z === oz) return;
+  groundDirty = false;
+  ground.position.set(ox, 0, oz);
+  const P = groundGeo.attributes.position.array, N = groundGeo.attributes.normal.array, C = groundGeo.attributes.color.array;
+  const W = GROUND_SEG + 1, cell = GROUND_SIZE / GROUND_SEG;
+  for (let i = 0; i < W * W; i++) P[i * 3 + 1] = groundH(P[i * 3] + ox, P[i * 3 + 2] + oz);
+  for (let r = 0; r < W; r++) for (let c = 0; c < W; c++) {
+    const i = r * W + c, at = (rr, cc) => P[(clamp(rr, 0, W - 1) * W + clamp(cc, 0, W - 1)) * 3 + 1];
+    const sx = (at(r, c + 1) - at(r, c - 1)) / (2 * cell), sz = (at(r + 1, c) - at(r - 1, c)) / (2 * cell);
+    const l = Math.hypot(sx, 1, sz);
+    N[i * 3] = -sx / l; N[i * 3 + 1] = 1 / l; N[i * 3 + 2] = -sz / l;
+    // steep slopes are greyer, crests are paler, hollows darker, and each region has its tint
+    const steep = clamp((Math.hypot(sx, sz) - 0.14) * 4, 0, 1), hi = clamp(P[i * 3 + 1] * 0.1, -0.35, 0.45);
+    const bone = clamp((biomeAt(P[i * 3] + ox, P[i * 3 + 2] + oz) - 0.55) * 4, 0, 1), k = 0.8 + hi - steep * 0.1;
+    C[i * 3] = k * (1 + bone * 0.3); C[i * 3 + 1] = k * (1 + steep * 0.12 + bone * 0.1); C[i * 3 + 2] = k * (1 + bone * 0.1);
+  }
+  for (const a of ['position', 'normal', 'color']) groundGeo.attributes[a].needsUpdate = true;
+}
+// A flat ring or disc of light laid over the ground, following its bumps
+const drapeRingGeo = new THREE.RingGeometry(0.82, 1, 64).rotateX(-Math.PI / 2);
+const drapeDiscGeo = new THREE.RingGeometry(0.01, 1, 32, 6).rotateX(-Math.PI / 2);
+function makeDrape(unit, mat) {
+  const m = new THREE.Mesh(unit.clone(), mat);
+  m.userData.unit = unit.attributes.position.array;
+  m.frustumCulled = false;
+  return m;
+}
+function drape(m, cx, cz, R, lift) {
+  const U = m.userData.unit, pos = m.geometry.attributes.position, P = pos.array;
+  for (let i = 0; i < U.length; i += 3) {
+    const x = cx + U[i] * R, z = cz + U[i + 2] * R;
+    P[i] = x; P[i + 1] = groundH(x, z) + lift; P[i + 2] = z;
+  }
+  pos.needsUpdate = true;
+}
+function dropDrape(m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
 
 // Grass blades: instanced, swaying in the wind through a small shader tweak
 const grassUniforms = { uTime: { value: 0 } };
@@ -467,7 +538,6 @@ const barkMat = new THREE.MeshLambertMaterial({ color: 0x1c1410, flatShading: tr
 const deadBarkMat = new THREE.MeshLambertMaterial({ color: 0x3a3430, flatShading: true });
 const pineMat = new THREE.MeshLambertMaterial({ color: 0x0e1712, flatShading: true });
 const leafMats = [0x141c15, 0x2a1418, 0x3a0e10].map(c => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
-const rockMat2 = new THREE.MeshLambertMaterial({ color: 0x3a3638, flatShading: true });
 
 // ---- Tree variety: each builder takes the chunk's seeded random so trees stay put ----
 const own = m => { m.userData.own = true; return m; };   // geometry made just for this prop, freed when the chunk moves
@@ -569,67 +639,299 @@ const chunks = [];
       grass.setMatrixAt(b, dummy.matrix);
       grass.setColorAt(b, col.setHSL(0.14 + Math.random() * 0.12, 0.25, 0.35 + Math.random() * 0.35));
     }
+    grass.frustumCulled = false;      // its blades spread far beyond the one-blade shape it is judged by
     scene.add(grass);
     const props = new THREE.Group();
     scene.add(props);
-    chunks.push({ grass, props, cx: NaN, cz: NaN });
+    chunks.push({ grass, props, cx: NaN, cz: NaN, solids: [] });
   }
 }
-function buildProps(group, cx, cz) {
+// ---- Generated scenery: rocks, ruins, branching trees, bones and fungus. Each piece is computed
+// from the chunk's seeded random, so no two match, and a chunk's pieces join into a single mesh ----
+const propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+const _pc = new THREE.Color(), _pv = new THREE.Vector3();
+const newBuild = () => ({ pos: [], col: [] });
+function putGeo(B, geo, mtx, hex, shade = 1) {
+  const g = geo.index ? geo.toNonIndexed() : geo, a = g.attributes.position;
+  _pc.setHex(hex).multiplyScalar(shade);
+  for (let i = 0; i < a.count; i++) { _pv.fromBufferAttribute(a, i).applyMatrix4(mtx); B.pos.push(_pv.x, _pv.y, _pv.z); B.col.push(_pc.r, _pc.g, _pc.b); }
+  if (g !== geo) g.dispose();
+  geo.dispose();
+}
+const _pe = new THREE.Euler(), _pq = new THREE.Quaternion();
+const place = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) =>
+  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _pq.setFromEuler(_pe.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+// A faceted lump: a ball sliced by random planes, so every one has its own faces and silhouette
+function cutBlob(rnd, detail, cuts, deep) {
+  const geo = new THREE.IcosahedronGeometry(1, detail), a = geo.attributes.position, planes = [];
+  for (let i = 0; i < cuts; i++) {
+    const y = rnd() * 2 - 1, an = rnd() * Math.PI * 2, r = Math.sqrt(1 - y * y);
+    planes.push([Math.cos(an) * r, y, Math.sin(an) * r, 1 - rnd() * deep]);
+  }
+  for (let i = 0; i < a.count; i++) {
+    _pv.fromBufferAttribute(a, i).normalize();
+    let k = 1;
+    for (const [x, y, z, d] of planes) { const dot = _pv.x * x + _pv.y * y + _pv.z * z; if (dot > 0.01) k = Math.min(k, d / dot); }
+    a.setXYZ(i, _pv.x * k, _pv.y * k, _pv.z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+// A cut stone block with worn, uneven corners
+function wornBlock(rnd, w, h, d, wear) {
+  const geo = new THREE.BoxGeometry(w, h, d), a = geo.attributes.position, off = {};
+  for (let i = 0; i < a.count; i++) {
+    const key = [a.getX(i) > 0, a.getY(i) > 0, a.getZ(i) > 0].join();
+    const o = off[key] || (off[key] = [rnd(), rnd(), rnd()]);
+    a.setXYZ(i, a.getX(i) * (1 - o[0] * wear), a.getY(i) * (1 - o[1] * wear), a.getZ(i) * (1 - o[2] * wear));
+  }
+  return geo;
+}
+// A tapering branch, rib or stalk through a list of points
+function putTube(B, pts, r0, r1, sides, hex, shade = 1) {
+  _pc.setHex(hex).multiplyScalar(shade);
+  const rings = pts.map((p, i) => {
+    const dir = new THREE.Vector3().subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]).normalize();
+    const u = new THREE.Vector3(Math.abs(dir.y) < 0.9 ? 0 : 1, Math.abs(dir.y) < 0.9 ? 1 : 0, 0).cross(dir).normalize(), v = new THREE.Vector3().crossVectors(dir, u);
+    const r = lerp(r0, r1, i / (pts.length - 1)), out = [];
+    for (let k = 0; k < sides; k++) { const a = k / sides * Math.PI * 2; out.push(p.clone().addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r)); }
+    return out;
+  });
+  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < sides; k++) {
+    const a = rings[i][k], b = rings[i][(k + 1) % sides], c = rings[i + 1][k], d = rings[i + 1][(k + 1) % sides];
+    for (const q of [a, b, c, b, d, c]) { B.pos.push(q.x, q.y, q.z); B.col.push(_pc.r, _pc.g, _pc.b); }
+  }
+}
+const STONE = [0x3a3638, 0x443c3a, 0x33353c, 0x4a4038], RUIN = [0x57504a, 0x4c4a50, 0x5c5046], BARK = [0x1c1410, 0x3a3430, 0x2a1c18, 0x241a20];
+const any = (rnd, list) => list[Math.floor(rnd() * list.length)];
+// Rocks: boulders, slabs, leaning spires and heaps of rubble
+function putRock(B, S, rnd, x, z, y) {
+  const kind = rnd(), hex = any(rnd, STONE), shade = 0.8 + rnd() * 0.5, turn = rnd() * 6;
+  if (kind < 0.42) {
+    const s = 0.35 + rnd() * rnd() * 1.5, h = 0.6 + rnd() * 0.4;
+    putGeo(B, cutBlob(rnd, 2, 9 + Math.floor(rnd() * 6), 0.5), place(x, y + s * h * 0.35, z, rnd() * 0.3, turn, rnd() * 0.3, s, s * h, s * (0.7 + rnd() * 0.5)), hex, shade);
+    if (s > 0.75) S.push({ x, z, r: s * 0.72, h: s * h });
+  } else if (kind < 0.62) {
+    const s = 0.8 + rnd() * 1.1, n = 1 + Math.floor(rnd() * 3);       // stacked flat slabs
+    for (let k = 0; k < n; k++) putGeo(B, cutBlob(rnd, 1, 8, 0.4), place(x + (rnd() - 0.5) * 0.4, y + 0.1 + k * 0.28, z + (rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.2, turn + rnd(), (rnd() - 0.5) * 0.2, s * (1 - k * 0.2), 0.22, s * (0.8 - k * 0.15)), hex, shade);
+  } else if (kind < 0.8) {
+    const h = 1.2 + rnd() * 2.2, w = 0.3 + rnd() * 0.35;               // a leaning spire
+    putGeo(B, cutBlob(rnd, 2, 12, 0.55), place(x, y + h * 0.3, z, (rnd() - 0.5) * 0.6, turn, (rnd() - 0.5) * 0.6, w, h * 0.75, w * (0.7 + rnd() * 0.5)), hex, shade);
+    S.push({ x, z, r: w * 0.8, h });
+  } else {
+    const n = 5 + Math.floor(rnd() * 7);                               // rubble
+    for (let k = 0; k < n; k++) {
+      const a = rnd() * 6.3, r = rnd() * 1.6, s = 0.08 + rnd() * 0.26;
+      putGeo(B, cutBlob(rnd, 0, 4, 0.4), place(x + Math.cos(a) * r, y + s * 0.4, z + Math.sin(a) * r, rnd() * 3, rnd() * 3, 0, s, s * 0.8, s), hex, shade * (0.8 + rnd() * 0.4));
+    }
+  }
+}
+// Ruins: stone circles, broken walls, arches, obelisks and rows of columns
+function putRuin(B, S, rnd, x, z, H) {
+  const kind = Math.floor(rnd() * 5), hex = any(rnd, RUIN), turn = rnd() * 6.3, cs = Math.cos(turn), sn = Math.sin(turn);
+  const at = (u, v) => [x + u * cs - v * sn, z + u * sn + v * cs];
+  const block = (u, v, w, h, d, up = 0, tilt = 0, spin = 0) => {
+    const [bx, bz] = at(u, v);
+    putGeo(B, wornBlock(rnd, w, h, d, 0.28), place(bx, H(bx, bz) - 0.15 + up + h / 2, bz, tilt, -turn + spin, (rnd() - 0.5) * 0.06), hex, 0.75 + rnd() * 0.5);
+    return [bx, bz];
+  };
+  const solid = (p, r, h) => S.push({ x: p[0], z: p[1], r, h });
+  if (kind === 0) {
+    const n = 5 + Math.floor(rnd() * 4), R = 2.6 + rnd() * 1.4;        // a circle of standing stones, some fallen
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2, u = Math.cos(a) * R, v = Math.sin(a) * R, fallen = rnd() < 0.25;
+      if (fallen) block(u, v, 0.6, 0.45, 1.8, 0, 0.1, rnd() * 3);
+      else { const h = 1.3 + rnd() * 1.5; solid(block(u, v, 0.55 + rnd() * 0.3, h, 0.4, 0, (rnd() - 0.5) * 0.3, a), 0.4, h); }
+    }
+  } else if (kind === 1) {
+    const n = 4 + Math.floor(rnd() * 4), top = 1.2 + rnd() * 1.2;      // a wall crumbling away towards its ends
+    for (let k = 0; k < n; k++) {
+      const h = Math.max(0.35, top * (0.45 + rnd() * 0.6) * Math.sin((k + 0.7) / (n + 0.4) * Math.PI));
+      solid(block((k - n / 2) * 0.85, 0, 0.88, h, 0.5), 0.5, h);
+      if (rnd() < 0.4) block((k - n / 2) * 0.85, 0.9 + rnd(), 0.4, 0.3, 0.4, 0, rnd() * 0.5, rnd() * 3);
+    }
+  } else if (kind === 2) {
+    const w = 1.5 + rnd() * 0.6, h = 2.4 + rnd() * 0.9, broken = rnd() < 0.4;   // an arch you can walk through
+    solid(block(-w, 0, 0.6, h, 0.6), 0.45, h);
+    solid(block(w, 0, 0.6, broken ? h * 0.45 : h, 0.6), 0.45, h);
+    if (broken) block(w * 0.4, 0.9, w * 1.3, 0.45, 0.6, 0, 0.12, 0.5);
+    else {
+      const [ax, az] = at(-w, 0), [bx, bz] = at(w, 0), y = Math.min(H(ax, az), H(bx, bz)) + h - 0.3;
+      putGeo(B, wornBlock(rnd, w * 2 + 1, 0.5, 0.7, 0.15), place(x, y, z, 0, -turn, Math.atan2(H(bx, bz) - H(ax, az), w * 2)), hex, 0.9);
+    }
+  } else if (kind === 3) {
+    const h = 2.6 + rnd() * 1.6, y = H(x, z);                          // an obelisk on a stepped base
+    putGeo(B, wornBlock(rnd, 1.7, 0.6, 1.7, 0.1), place(x, y + 0.05, z, 0, turn, 0), hex, 0.8);
+    putGeo(B, new THREE.CylinderGeometry(0.2, 0.46, h, 4), place(x, y + 0.3 + h / 2, z, (rnd() - 0.5) * 0.12, turn + 0.78, (rnd() - 0.5) * 0.12), hex, 1);
+    if (rnd() < 0.6) putGeo(B, new THREE.ConeGeometry(0.2, 0.35, 4), place(x, y + h + 0.45, z, 0, turn + 0.78, 0), hex, 1.15);
+    solid([x, z], 0.8, h);
+  } else {
+    const n = 2 + Math.floor(rnd() * 3);                               // two rows of broken columns
+    for (let k = 0; k < n; k++) for (const s of [-1, 1]) {
+      const [cx, cz] = at((k - n / 2 + 0.5) * 2.1, s * 1.5), h = 0.5 + rnd() * 2.4, y = H(cx, cz);
+      putGeo(B, new THREE.CylinderGeometry(0.27, 0.32, h, 8), place(cx, y - 0.1 + h / 2, cz, (rnd() - 0.5) * 0.12, 0, (rnd() - 0.5) * 0.12), hex, 0.8 + rnd() * 0.4);
+      if (rnd() < 0.5) putGeo(B, wornBlock(rnd, 0.85, 0.22, 0.85, 0.15), place(cx, y + 0.05, cz, 0, turn, 0), hex, 0.8);
+      solid([cx, cz], 0.38, h);
+    }
+  }
+}
+// A tree grown branch by branch: its spread, droop, lean and leaves are rolled once per tree
+function putTree(B, rnd, x, z, y) {
+  const hex = any(rnd, BARK), spread = 0.4 + rnd() * 0.6, droop = (rnd() - 0.4) * 0.5, forks = rnd() < 0.35 ? 3 : 2;
+  const leaf = rnd() < 0.5 ? any(rnd, [0x141c15, 0x2a1418, 0x3a0e10, 0x26240f]) : 0, shrink = 0.66 + rnd() * 0.12;
+  const grow = (p, dir, len, rad, depth) => {
+    const side = new THREE.Vector3(rnd() - 0.5, 0, rnd() - 0.5).multiplyScalar(len * 0.35);
+    const mid = p.clone().addScaledVector(dir, len * 0.5).add(side), end = p.clone().addScaledVector(dir, len);
+    putTube(B, [p, mid, end], rad, rad * 0.62, depth > 2 ? 6 : depth > 1 ? 4 : 3, hex);
+    if (depth <= 0) {
+      if (leaf) { const s = 0.3 + rnd() * 0.45; putGeo(B, cutBlob(rnd, 0, 3, 0.4), place(end.x, end.y, end.z, rnd() * 3, rnd() * 3, 0, s, s * 0.7, s), leaf, 0.8 + rnd() * 0.6); }
+      return;
+    }
+    const start = rnd() * 6.3;
+    for (let k = 0; k < forks; k++) {
+      const a = start + k / forks * 6.3 + rnd() * 0.8, w = spread * (0.7 + rnd() * 0.6);
+      const d = new THREE.Vector3(dir.x + Math.cos(a) * w, dir.y * 0.9 - droop * (4 - depth) * 0.3, dir.z + Math.sin(a) * w).normalize();
+      grow(end, d, len * shrink * (0.8 + rnd() * 0.4), rad * 0.6, depth - 1);
+    }
+  };
+  const h = 1.1 + rnd() * 1.2;
+  grow(new THREE.Vector3(x, y - 0.2, z), new THREE.Vector3((rnd() - 0.5) * 0.5, 1, (rnd() - 0.5) * 0.5).normalize(), h, 0.12 + h * 0.07, forks === 3 ? 2 : 3);
+}
+// The ribs of something huge, half sunk in the ground
+function putBones(B, rnd, x, z, H) {
+  const n = 4 + Math.floor(rnd() * 5), turn = rnd() * 6.3, cs = Math.cos(turn), sn = Math.sin(turn), big = 0.9 + rnd() * 1.1, spine = [];
+  for (let k = 0; k < n; k++) {
+    const u = (k - n / 2) * 0.75 * big, size = big * (0.55 + 0.6 * Math.sin((k + 0.8) / (n + 0.6) * Math.PI)), cx = x + u * cs, cz = z + u * sn, y = H(cx, cz);
+    spine.push(new THREE.Vector3(cx, y + 0.05, cz));
+    for (const s of [-1, 1]) {
+      if (rnd() < 0.15) continue;                                      // one missing here and there
+      const pts = [], cut = rnd() < 0.2 ? 0.55 : 1;
+      for (let i = 0; i <= 5; i++) { const a = i / 5 * 2.3 * cut, w = Math.sin(a) * size * s; pts.push(new THREE.Vector3(cx - sn * w, y - 0.1 + (1 - Math.cos(a)) * size * 0.95, cz + cs * w)); }
+      putTube(B, pts, 0.085 * big, 0.02, 5, 0x9a8f80, 0.8 + rnd() * 0.3);
+    }
+  }
+  putTube(B, spine, 0.13 * big, 0.06, 5, 0x9a8f80, 0.8);
+}
+// Pale fungus: stalks with wide caps, in clumps
+function putFungus(B, rnd, x, z, H) {
+  const n = 2 + Math.floor(rnd() * 5), cap = any(rnd, [0x5a2028, 0x4a3a50, 0x6a5a48]);
+  for (let k = 0; k < n; k++) {
+    const px = x + (rnd() - 0.5) * 1.8, pz = z + (rnd() - 0.5) * 1.8, h = 0.3 + rnd() * rnd() * 2, y = H(px, pz), top = new THREE.Vector3(px + (rnd() - 0.5) * 0.3, y + h, pz + (rnd() - 0.5) * 0.3);
+    putTube(B, [new THREE.Vector3(px, y - 0.1, pz), top], 0.05 + h * 0.05, 0.03 + h * 0.03, 5, 0x7a7064);
+    const w = 0.18 + h * (0.25 + rnd() * 0.2);
+    putGeo(B, new THREE.ConeGeometry(1, 1, 7 + Math.floor(rnd() * 3)), place(top.x, top.y + 0.02, top.z, (rnd() - 0.5) * 0.3, rnd() * 3, (rnd() - 0.5) * 0.3, w, w * (0.35 + rnd() * 0.5), w), cap, 0.8 + rnd() * 0.5);
+  }
+}
+// Everything solid near you. Fighters and enemies slide around these; you can jump the low ones
+let solids = [];
+function pushOut(o, r, up, dt, slide) {
+  for (const s of solids) {
+    if (up > s.h) continue;
+    const dx = o.x - s.x, dz = o.z - s.z, need = r + s.r, d2 = dx * dx + dz * dz;
+    if (d2 >= need * need) continue;
+    const d = Math.sqrt(d2) || 0.01, k = Math.min(need - d, 16 * dt);
+    o.x += dx / d * k; o.z += dz / d * k;
+    if (slide) { o.x -= dz / d * slide * dt; o.z += dx / d * slide * dt; }   // enemies work their way around
+  }
+}
+function buildProps(c, cx, cz) {
+  const group = c.props;
   while (group.children.length) {
     const ch = group.children[0];
     ch.traverse(o => { if (o.userData.own) o.geometry.dispose(); });
     group.remove(ch);
   }
-  const rnd = seeded(cx, cz);
-  const near = cx === 0 && cz === 0;  // keep the starting spot clear
-  const trees = near ? 0 : (rnd() < 0.55 ? 1 : 0) + (rnd() < 0.3 ? 1 : 0) + (rnd() < 0.12 ? 1 : 0);
-  for (let k = 0; k < trees; k++) {
-    const tree = TREE_TYPES[Math.floor(rnd() * TREE_TYPES.length)](rnd);
-    tree.scale.setScalar(0.8 + rnd() * 0.7);
-    tree.position.set(rnd() * CHUNK, 0, rnd() * CHUNK);
-    tree.rotation.y = rnd() * 6;
-    group.add(tree);
+  c.solids = [];
+  const rnd = seeded(cx + (worldSeed & 1023), cz + (worldSeed >>> 10)), X = cx * CHUNK, Z = cz * CHUNK;
+  for (let k = 0; k < 3; k++) rnd();
+  const B = newBuild(), bio = biomeAt(X + CHUNK / 2, Z + CHUNK / 2);
+  // what grows here depends on the region: stony ground, woods, open meadow or a bone field
+  const [trees, rocks, ruin, bones, fungus] = bio < 0.38 ? [0.7, 5, 0.28, 0.02, 0.1] : bio < 0.53 ? [2.6, 2, 0.1, 0.02, 0.45] : bio < 0.64 ? [0.8, 1.5, 0.12, 0.03, 0.15] : [0.9, 2, 0.12, 0.4, 0.4];
+  // a spot in the chunk that leaves the start and the flags clear
+  const spot = (clear, pad = 0) => {
+    const x = X + pad + rnd() * (CHUNK - pad * 2), z = Z + pad + rnd() * (CHUNK - pad * 2);
+    return flats.some(f => Math.hypot(x - f.x, z - f.z) < clear) ? null : [x, z];
+  };
+  const count = avg => Math.floor(avg * (0.4 + rnd() * 1.2) + rnd());
+  for (let k = count(trees); k > 0; k--) {
+    const at = spot(6), own1 = rnd(), type = Math.floor(rnd() * TREE_TYPES.length), size = 0.7 + rnd() * 0.8, turn = rnd() * 6;
+    if (!at) continue;
+    if (own1 < 0.5) putTree(B, rnd, at[0], at[1], groundH(at[0], at[1]));
+    else {
+      const tree = TREE_TYPES[type](rnd);
+      tree.scale.setScalar(size);
+      tree.position.set(at[0] - X, groundH(at[0], at[1]) - 0.12, at[1] - Z);
+      tree.rotation.y = turn;
+      group.add(tree);
+    }
   }
-  const rocks = Math.floor(rnd() * 3);
-  for (let k = 0; k < rocks; k++) {
-    const r = mesh(rockGeo, rockMat2, rnd() * CHUNK, 0, rnd() * CHUNK);
-    const s = 0.25 + rnd() * 0.6;
-    r.scale.set(s, s * 0.6, s * (0.8 + rnd() * 0.4));
-    r.rotation.set(rnd(), rnd() * 6, rnd());
-    r.receiveShadow = true;
-    group.add(r);
+  for (let k = count(rocks); k > 0; k--) { const at = spot(7); if (at) putRock(B, c.solids, rnd, at[0], at[1], groundH(at[0], at[1])); }
+  if (rnd() < ruin) { const at = spot(12, 3); if (at) putRuin(B, c.solids, rnd, at[0], at[1], groundH); }
+  if (rnd() < bones) { const at = spot(10, 3); if (at) putBones(B, rnd, at[0], at[1], groundH); }
+  if (rnd() < fungus) { const at = spot(6); if (at) putFungus(B, rnd, at[0], at[1], groundH); }
+  if (B.pos.length) {
+    for (let i = 0; i < B.pos.length; i += 3) { B.pos[i] -= X; B.pos[i + 2] -= Z; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3));
+    geo.computeVertexNormals();
+    const m = own(mesh(geo, propMat));
+    m.receiveShadow = true;
+    group.add(m);
   }
   if (rnd() < 0.6) {
     const fx = rnd() * CHUNK, fz = rnd() * CHUNK, m = flowerMats[Math.floor(rnd() * 3)];
     for (let k = 0; k < 8; k++) {
-      const sp = new THREE.Sprite(m);
-      sp.position.set(fx + (rnd() - 0.5) * 2.5, 0.25 + rnd() * 0.2, fz + (rnd() - 0.5) * 2.5);
+      const sp = new THREE.Sprite(m), sx = fx + (rnd() - 0.5) * 2.5, sz = fz + (rnd() - 0.5) * 2.5;
+      sp.position.set(sx, groundH(X + sx, Z + sz) + 0.25 + rnd() * 0.2, sz);
       sp.scale.setScalar(0.18 + rnd() * 0.12);
       group.add(sp);
     }
   }
-  group.position.set(cx * CHUNK, 0, cz * CHUNK);
+  group.position.set(X, 0, Z);
+}
+// Stand a chunk's grass on the ground, thinner in the bone fields and on steep or stony ground
+function seatGrass(c) {
+  const M = c.grass.instanceMatrix.array, X = c.cx * CHUNK, Z = c.cz * CHUNK;
+  for (let b = 0; b < BLADES; b++) M[b * 16 + 13] = groundH(X + M[b * 16 + 12], Z + M[b * 16 + 14]);
+  c.grass.instanceMatrix.needsUpdate = true;
+  const bio = biomeAt(X + CHUNK / 2, Z + CHUNK / 2);
+  c.grass.count = Math.round(BLADES * (bio < 0.38 ? 0.6 : bio > 0.64 ? 0.35 : 1));
+}
+// A new run: new seed, new land
+function newWorld() {
+  worldSeed = (Math.random() * 1048576) | 0;
+  flats = [];
+  addFlat(0, 0);
+  groundDirty = true;
+  for (const c of chunks) { c.cx = c.cz = NaN; c.solids = []; }
+  solids = [];
 }
 function updateWorld(px, pz) {
-  const bx = Math.floor(px / CHUNK), bz = Math.floor(pz / CHUNK), w = CHUNK_R * 2 + 1;
+  const bx = Math.floor(px / CHUNK), bz = Math.floor(pz / CHUNK);
   const wanted = new Set();
   for (let i = -CHUNK_R; i <= CHUNK_R; i++) for (let j = -CHUNK_R; j <= CHUNK_R; j++) wanted.add((bx + i) + ',' + (bz + j));
   const free = [];
   for (const c of chunks) { const key = c.cx + ',' + c.cz; if (wanted.has(key)) wanted.delete(key); else free.push(c); }
-  for (const key of wanted) {
-    const c = free.pop();
-    const [cx, cz] = key.split(',').map(Number);
-    c.cx = cx; c.cz = cz;
-    c.grass.position.set(cx * CHUNK, 0, cz * CHUNK);
-    buildProps(c.props, cx, cz);
+  if (wanted.size) {
+    for (const key of wanted) {
+      const c = free.pop();
+      const [cx, cz] = key.split(',').map(Number);
+      c.cx = cx; c.cz = cz;
+      c.grass.position.set(cx * CHUNK, 0, cz * CHUNK);
+      seatGrass(c);
+      buildProps(c, cx, cz);
+    }
+    solids = [].concat(...chunks.map(c => c.solids));
   }
-  ground.position.set(Math.round(px / GROUND_TILE) * GROUND_TILE, 0, Math.round(pz / GROUND_TILE) * GROUND_TILE);
-  // chunks wholly out in the thick fog aren't drawn
+  shapeGround(Math.round(px / GROUND_TILE) * GROUND_TILE, Math.round(pz / GROUND_TILE) * GROUND_TILE);
+  // chunks wholly out in the thick fog, and grass behind the camera, aren't drawn
+  const f = fwd(camYaw);
   for (const c of chunks) {
     const x0 = c.cx * CHUNK, z0 = c.cz * CHUNK;
     const gap = Math.hypot(Math.max(x0 - px, 0, px - x0 - CHUNK), Math.max(z0 - pz, 0, pz - z0 - CHUNK));
-    c.grass.visible = gap < FOG_FAR;
+    const ahead = (x0 + CHUNK / 2 - camera.position.x) * f.x + (z0 + CHUNK / 2 - camera.position.z) * f.z;
+    c.grass.visible = gap < FOG_FAR && ahead > -CHUNK * 0.75;
     c.props.visible = gap < FOG_FAR + 4;
   }
 }
@@ -656,17 +958,17 @@ for (let i = 0; i < MIST; i++) {
   scene.add(s);
   mist.push({ s, ang: (i / MIST) * Math.PI * 2 + Math.random() * 0.2, rad: 16 + Math.random() * 8, y: high ? 2.2 + Math.random() : 0.5 + Math.random() * 0.6, ph: Math.random() * 6, spin: (Math.random() < 0.5 ? -1 : 1) * (0.015 + Math.random() * 0.02) });
 }
-function updateFireflies(px, pz) {
+function updateFireflies(px, pz, gy) {
   ffBase.forEach((f, i) => {
     ffPos[i * 3] = wrapAround(f.x + Math.sin(t * 0.4 + f.ph) * 1.5, px, FF_BOX);
-    ffPos[i * 3 + 1] = 0.2 + (f.y + t * f.sp) % 5;
+    ffPos[i * 3 + 1] = gy + 0.2 + (f.y + t * f.sp) % 5;
     ffPos[i * 3 + 2] = wrapAround(f.z + Math.cos(t * 0.3 + f.ph) * 1.5, pz, FF_BOX);
   });
   ffGeo.attributes.position.needsUpdate = true;
   fireflies.material.opacity = 0.7 + Math.sin(t * 5) * 0.2;
   for (const m of mist) {
     const a = m.ang + t * m.spin, r = m.rad + Math.sin(t * 0.2 + m.ph) * 0.8;   // slow drift around the clearing
-    m.s.position.set(px + Math.cos(a) * r, m.y, pz + Math.sin(a) * r);
+    m.s.position.set(px + Math.cos(a) * r, gy + m.y, pz + Math.sin(a) * r);
   }
 }
 
@@ -1002,10 +1304,6 @@ trail.position.copy(swordPivot.position);
 trail.rotation.x = -Math.PI / 2;
 rig.add(trail);
 
-// Ground slam shockwave
-const shockGeo = new THREE.RingGeometry(0.82, 1, 64).rotateX(-Math.PI / 2);
-const shockDiscGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
-
 // Spin attack trail (in world space, since the whole body turns)
 const spinTrail = new THREE.Mesh(
   new THREE.BufferGeometry(),
@@ -1055,21 +1353,18 @@ function addBloodAura(rig, y, size) {
 const box = (w, h, d, ty = 0, tz = 0) => new THREE.BoxGeometry(w, h, d).translate(0, ty, tz);
 const EG = {
   // Brute (husk): a hulking slab of stone with a glowing visor slit and long club arms
-  bruteBody: new THREE.DodecahedronGeometry(0.62, 0),
   bruteArm: box(0.26, 0.92, 0.26, -0.46),
   bruteClaw: new THREE.ConeGeometry(0.16, 0.34, 4).rotateX(Math.PI).translate(0, -1.04, 0),
   bruteLeg: box(0.28, 0.62, 0.3, -0.31),
   bruteVisor: new THREE.BoxGeometry(0.42, 0.08, 0.06),
   bruteCrystal: new THREE.OctahedronGeometry(0.2, 0),
   // Darter (skitter): a low arrowhead of chitin on four splayed legs with two front hooks
-  darterBody: new THREE.OctahedronGeometry(0.44, 0),
   darterTail: new THREE.ConeGeometry(0.11, 0.62, 4).rotateX(-Math.PI / 2).translate(0, 0, -0.31),
   darterLeg: box(0.06, 0.72, 0.06, -0.36),
   darterHook: new THREE.ConeGeometry(0.055, 0.38, 4).rotateX(Math.PI / 2).translate(0, 0, 0.19),
   darterEye: new THREE.BoxGeometry(0.26, 0.06, 0.05),
   darterStripe: new THREE.OctahedronGeometry(0.12, 0),
   // Gulper (dusktoad): a squat round lump with a hinged lower jaw and two glowing eyes on top
-  gulperBody: new THREE.IcosahedronGeometry(0.56, 0),
   gulperJaw: box(0.74, 0.11, 0.38, 0, 0.19),
   gulperEye: new THREE.IcosahedronGeometry(0.1, 0),
   gulperSac: new THREE.IcosahedronGeometry(0.13, 0),
@@ -1090,6 +1385,26 @@ function slitEye(parent, geo, mat, x, y, z) {
 }
 function bloodUp(mat, r, y, size) { mat.emissive.setHex(0x300000); addBloodAura(r, y, size); }
 
+// ---- No two alike: every enemy rolls its own proportions, horns, spines and warts. Bodies come from
+// a pool of generated lumps; horns and spines are made for that one enemy and joined into one piece.
+// Size, colour and eyes stay close to the type, so each kind still reads at a glance.
+const vary = (lo, hi) => lo + Math.random() * (hi - lo);
+const lumpPool = (n, r, cuts, deep, seed) => Array.from({ length: n }, (_, i) => cutBlob(seeded(seed, i * 7 + 1), 1, cuts, deep).scale(r, r, r));
+const BODIES = { brute: lumpPool(8, 0.66, 11, 0.3, 21), darter: lumpPool(8, 0.45, 9, 0.35, 22), gulper: lumpPool(8, 0.58, 10, 0.25, 23) };
+const oneOf = list => list[Math.floor(Math.random() * list.length)];
+function addGrowth(r, mat, fill) {
+  const B = newBuild();
+  fill(B);
+  if (!B.pos.length) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+  geo.computeVertexNormals();
+  const m = part(geo, mat);
+  m.userData.merged = true;             // made for this enemy alone: freed with it
+  r.add(m);
+}
+const horn = (B, x, y, z, dx, dy, dz, bend, thick) => putTube(B, [V3(x, y, z), V3(x + dx * 0.55, y + dy * 0.55 - bend, z + dz * 0.55), V3(x + dx, y + dy, z + dz)], thick, 0.006, 4, 0xffffff);
+
 // Brute: slow, heavy, takes three hits. Raises one club arm and rakes it down, switching arms.
 const HUSK = { name: 'husk', r: 0.55, range: 1.15, reach: 1.45, windup: 0.3, lungeTime: 0.28, recover: 0.35, attack: 'claw', haloY: 2.15 };
 function buildHusk(elite) {
@@ -1097,29 +1412,42 @@ function buildHusk(elite) {
   const cM = elite ? bloodGlowMat : crystalMat, eM = elite ? bloodEyeMat : huskEyeMat, hM = elite ? bloodHaloMat : huskHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
-  const body = part(EG.bruteBody, mat, 0, 1.0, 0);
-  body.scale.set(1.15, 1.05, 0.85);
-  body.rotation.set(0.3, 0.3, 0);
+  const body = part(oneOf(BODIES.brute), mat, 0, 1.0, 0);
+  body.scale.set(vary(1.0, 1.3), vary(0.92, 1.18), vary(0.72, 0.85));
   r.add(body);
   const crystal = part(EG.bruteCrystal, cM, 0, 1.55, -0.28);
-  crystal.scale.y = 2.2; crystal.rotation.x = -0.5; crystal.castShadow = false;
+  crystal.scale.set(vary(0.7, 1.2), vary(1.5, 3), vary(0.7, 1.2)); crystal.rotation.set(-0.5, 0, vary(-0.4, 0.4)); crystal.castShadow = false;
   r.add(crystal);
   const eyes = [slitEye(r, EG.bruteVisor, eM, 0, 1.12, 0.55)];
   const halo = makeHalo(hM, 0, 1.12, 0.58);
   r.add(halo);
-  const arms = [], legs = [];
+  addGrowth(r, boneMat, B => {
+    const style = Math.floor(Math.random() * 4), len = vary(0.25, 0.6);        // horns: none, swept up, out to the sides, or ram-like
+    if (style) for (const s of [-1, 1]) {
+      const l = len * vary(0.75, 1.1);
+      if (style === 1) horn(B, s * 0.25, 1.45, 0.2, s * 0.2, l, 0.1, 0.08, 0.075);
+      else if (style === 2) horn(B, s * 0.4, 1.38, 0.15, s * l, l * 0.35, 0.1, 0.1, 0.085);
+      else horn(B, s * 0.32, 1.45, 0.2, s * 0.25, -0.05, l, -0.18, 0.085);
+    }
+  });
+  addGrowth(r, mat, B => {
+    for (let k = Math.floor(vary(1, 7)); k > 0; k--) { const a = vary(-1.3, 1.3), l = vary(0.2, 0.5); horn(B, Math.sin(a) * 0.5, 1.15 + Math.cos(a) * 0.3, -0.25, Math.sin(a) * l * 0.6, l * 0.7, -l * 0.7, 0, vary(0.06, 0.13)); }
+  });
+  const arms = [], legs = [], heavyArm = oneOf([-1, 0, 1]), armL = vary(0.9, 1.12), legW = vary(0.85, 1.25);
   for (const s of [-1, 1]) {
-    const a = new THREE.Group();
+    const a = new THREE.Group(), big = heavyArm === s ? 1.35 : 1;               // some have one great club arm
     a.position.set(s * 0.72, 1.28, 0.1);
+    a.scale.set(big * vary(0.85, 1.15), armL, big * vary(0.85, 1.15));
     a.add(part(EG.bruteArm, mat), part(EG.bruteClaw, cM));
     r.add(a); arms.push(a);
     const l = new THREE.Group();
     l.position.set(s * 0.3, 0.6, 0);
+    l.scale.set(legW, 1, legW);
     l.add(part(EG.bruteLeg, mat));
     r.add(l); legs.push(l);
   }
   if (elite) bloodUp(mat, r, 1.0, 2.6);
-  return { g, rig: r, mat, halo, arms, legs, eyes, hand: 0, baseEm: elite ? 0x300000 : 0 };
+  return { g, rig: r, mat, halo, arms, legs, eyes, size: vary(0.92, 1.12), hand: 0, baseEm: elite ? 0x300000 : 0 };
 }
 
 // Darter: fast, dies in one hit. Spreads its hooks, then pounces.
@@ -1129,34 +1457,46 @@ function buildSkitter(elite) {
   const gM = elite ? bloodGlowMat : emberMat, eM = elite ? bloodEyeMat : skitEyeMat, hM = elite ? bloodHaloMat : skitHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
-  const body = part(EG.darterBody, mat, 0, 0.52, 0);
-  body.scale.set(1, 0.45, 1.5);
+  const body = part(oneOf(BODIES.darter), mat, 0, 0.52, 0);
+  body.scale.set(vary(0.8, 1.2), vary(0.4, 0.58), vary(1.3, 1.55));
   r.add(body);
-  r.add(part(EG.darterTail, mat, 0, 0.56, -0.55));
+  const tails = oneOf([1, 1, 2, 3]), tailL = vary(0.7, 1.5);
+  for (let k = 0; k < tails; k++) {
+    const tl = part(EG.darterTail, mat, 0, 0.56, -0.5);
+    tl.scale.set(1.1 - tails * 0.15, 1.1 - tails * 0.15, tailL);
+    tl.rotation.set(vary(0, 0.5), (k - (tails - 1) / 2) * 0.55, 0);
+    r.add(tl);
+  }
+  addGrowth(r, mat, B => {                      // a row of spines down the back, sometimes paired
+    const n = Math.floor(vary(0, 6)), l = vary(0.12, 0.34), pair = Math.random() < 0.4;
+    for (let k = 0; k < n; k++) for (const s of pair ? [-1, 1] : [0]) horn(B, s * 0.13, 0.66, 0.3 - k * 0.17, s * l * 0.6, l, -l * 0.6, 0, 0.045);
+  });
   const stripe = part(EG.darterStripe, gM, 0, 0.72, -0.05);
-  stripe.scale.set(1, 0.3, 2.4); stripe.castShadow = false;
+  stripe.scale.set(vary(0.6, 1.3), 0.3, vary(1.6, 2.8)); stripe.castShadow = false;
   r.add(stripe);
   const eyes = [slitEye(r, EG.darterEye, eM, 0, 0.6, 0.6)];
   const halo = makeHalo(hM, 0, 0.6, 0.62);
   r.add(halo);
-  const pincers = [];
+  const pincers = [], hookL = vary(0.8, 1.5), hookW = vary(0.8, 1.4);
   for (const s of [-1, 1]) {
     const pc = new THREE.Group();
     pc.position.set(s * 0.14, 0.46, 0.55);
+    pc.scale.set(hookW, hookW, hookL);
     pc.add(part(EG.darterHook, boneMat));
     r.add(pc); pincers.push(pc);
   }
-  const legs = [];
+  const legs = [], legW = vary(0.8, 1.5);
   for (const z of [0.25, -0.2]) for (const sx of [-1, 1]) {
     const l = new THREE.Group();
     l.position.set(sx * 0.26, 0.55, z);
     const leg = part(EG.darterLeg, mat);
+    leg.scale.set(legW, 1, legW);
     leg.rotation.z = sx * 0.85;               // splayed out to the side
     l.add(leg);
     r.add(l); legs.push(l);
   }
   if (elite) bloodUp(mat, r, 0.6, 2.2);
-  return { g, rig: r, mat, halo, arms: null, legs, eyes, pincers, baseEm: elite ? 0x300000 : 0 };
+  return { g, rig: r, mat, halo, arms: null, legs, eyes, pincers, size: vary(0.9, 1.15), baseEm: elite ? 0x300000 : 0 };
 }
 
 // Gulper: hops in, stops at a distance, gapes its jaw and lashes out its long tongue.
@@ -1172,12 +1512,20 @@ function buildDusktoad(elite) {
   const gM = elite ? bloodGlowMat : pustuleMat, eM = elite ? bloodEyeMat : toadEyeMat, hM = elite ? bloodHaloMat : toadHaloMat;
   const g = new THREE.Group(), r = new THREE.Group();
   g.add(r);
-  const body = part(EG.gulperBody, mat, 0, 0.62, 0);
-  body.scale.set(1.2, 0.8, 1.1);
+  const body = part(oneOf(BODIES.gulper), mat, 0, 0.62, 0);
+  body.scale.set(vary(1.05, 1.4), vary(0.72, 0.92), vary(0.98, 1.15));
   r.add(body);
-  const sac = part(EG.gulperSac, gM, 0, 1.02, -0.2);
-  sac.castShadow = false;
-  r.add(sac);
+  for (let k = Math.floor(vary(1, 5)); k > 0; k--) {          // glowing warts scattered over the back
+    const a = vary(-1, 1), sac = part(EG.gulperSac, gM, Math.sin(a) * 0.45, 0.62 + Math.cos(a) * 0.4, vary(-0.4, -0.05));
+    sac.scale.setScalar(vary(0.5, 1.25));
+    sac.castShadow = false;
+    r.add(sac);
+  }
+  addGrowth(r, mat, B => {                      // some grow a crest or stubby side horns
+    const style = Math.floor(Math.random() * 3), l = vary(0.15, 0.4);
+    if (style === 1) for (let k = 0; k < 4; k++) horn(B, 0, 0.95 - k * 0.07, 0.05 - k * 0.16, 0, l, -l * 0.5, 0, 0.07);
+    if (style === 2) for (const s of [-1, 1]) horn(B, s * 0.45, 0.78, 0.15, s * l, l * 0.6, 0, 0.05, 0.08);
+  });
   const jaw = new THREE.Group();                    // lower jaw hinges open to let the tongue out
   jaw.position.set(0, 0.5, 0.32);
   jaw.add(part(EG.gulperJaw, mat));
@@ -1189,10 +1537,12 @@ function buildDusktoad(elite) {
   const tongueBody = new THREE.Mesh(tongueGeo, tongueMat);
   const tongueTip = new THREE.Mesh(tongueTipGeo, tongueMat);
   tongue.add(tongueBody, tongueTip);
-  const eyes = [-1, 1].map(s => slitEye(r, EG.gulperEye, eM, s * 0.25, 0.98, 0.32));
+  const eyeX = vary(0.18, 0.34), eyeS = vary(0.8, 1.35);
+  const eyes = [-1, 1].map(s => slitEye(r, EG.gulperEye, eM, s * eyeX, 0.98, 0.32));
+  for (const e of eyes) e.children[0].scale.setScalar(eyeS);
   const halo = makeHalo(hM, 0, 0.98, 0.4);
   r.add(halo);
-  const arms = [], legs = [];
+  const arms = [], legs = [], legW = vary(0.8, 1.3);
   for (const s of [-1, 1]) {
     const a = new THREE.Group();                    // front legs (animated like arms)
     a.position.set(s * 0.45, 0.56, 0.32);
@@ -1201,12 +1551,12 @@ function buildDusktoad(elite) {
     const l = new THREE.Group();                    // big hind legs
     l.position.set(s * 0.52, 0.42, -0.3);
     const leg = part(EG.gulperLeg, mat, 0, -0.12, 0);
-    leg.scale.set(0.9, 1.25, 1.25);
+    leg.scale.set(0.9 * legW, 1.25, 1.25 * legW);
     l.add(leg);
     r.add(l); legs.push(l);
   }
   if (elite) bloodUp(mat, r, 0.6, 2.4);
-  return { g, rig: r, mat, halo, arms, legs, eyes, jaw, tongue, tongueBody, tongueTip, lashLen: 0, baseEm: elite ? 0x300000 : 0 };
+  return { g, rig: r, mat, halo, arms, legs, eyes, size: vary(0.92, 1.14), jaw, tongue, tongueBody, tongueTip, lashLen: 0, baseEm: elite ? 0x300000 : 0 };
 }
 
 // ================= Shared effect assets =================
@@ -1317,14 +1667,10 @@ HUSK.taken = 0.34;
 
 // ---- Weapons: every weapon has 100% health. A hit on you costs `loss` percent of it ----
 const WEAPONS = {
-  long: { key: 'long', name: 'Long Sword', kind: 'sword', minLen: 0.45, maxLen: 1.85, width: 1.25, impact: 0.85, loss: 14, tip: 0.14,
-    lines: ['Longest sword reach', 'Hits a little softer', 'Each hit you take breaks off a bigger piece of blade'] },
-  short: { key: 'short', name: 'Short Sword', kind: 'sword', minLen: 0.25, maxLen: 1.2, width: 0.85, impact: 1.15, loss: 14, tip: 0.1,
-    lines: ['Short reach', 'Hits a little harder', 'Each hit you take breaks off only a small piece'] },
-  mace: { key: 'mace', name: 'Mace', kind: 'mace', minLen: 0.82, maxLen: 0.95, impact: 2.2, minImpact: 1.0, loss: 14, tip: 0.2,
-    lines: ['Crushing hits: a gulper in one, a brute in two', 'Huge knockback and a ground-shaking thud', 'Gets thinner and weaker with every hit it takes', 'Short reach'] },
-  whip: { key: 'whip', name: 'Whip', kind: 'whip', chunks: 10, chunkLen: 0.44, impact: 0.55, loss: 10, tip: 0.05,
-    lines: ['Longest reach by far', 'Weakest hits', '10 links: each hit breaks one, each heal adds one'] },
+  // time: how long one attack takes; rest: the pause after it; pace: how slow its spin attack is
+  whip: { key: 'whip', name: 'Whip', kind: 'whip', chunks: 10, chunkLen: 0.44, impact: 0.5, loss: 10, tip: 0.05, time: 0.24, rest: 0.05, pace: 0.8 },
+  long: { key: 'long', name: 'Long Sword', kind: 'sword', minLen: 0.45, maxLen: 1.85, width: 1.25, impact: 1.0, loss: 14, tip: 0.14, time: 0.32, rest: 0.12, pace: 1 },
+  mace: { key: 'mace', name: 'Mace', kind: 'mace', minLen: 0.82, maxLen: 0.95, impact: 2.2, minImpact: 1.1, loss: 14, tip: 0.2, time: 0.5, rest: 0.22, pace: 1.35 },
 };
 let weapon = WEAPONS.long;
 function weaponLen(hp) {
@@ -1343,7 +1689,7 @@ const tipAnchor = new THREE.Object3D();          // the business end of whatever
 hand.add(tipAnchor);
 // Mace: a big blunt club, a thick glowing stick that swells toward its end, bound with iron
 // bands and a few rounded studs. Its thickness is its health: every hit you take shaves
-// it thinner, and the last studs fall away.
+// it thinner. There is nothing to count on it, so you only get a rough idea of what is left.
 const CLUB_END_R = 0.17, CLUB_GRIP_R = 0.06;
 const clubBodyGeo = new THREE.CylinderGeometry(CLUB_END_R, CLUB_GRIP_R, 1, 10, 4);
 {
@@ -1397,8 +1743,6 @@ function shapeClub(c, len, k) {
   c.body.scale.set(thick, thick, len);
   c.end.position.z = -0.08 - len;
   c.end.scale.setScalar(thick);
-  const keep = Math.ceil(CLUB_STUDS * k);
-  c.studs.forEach((s, i) => { s.visible = i < keep; });
   c.bands.forEach((b, i) => {
     const f = CLUB_BANDS[i], r = lerp(CLUB_GRIP_R, CLUB_END_R, f) * thick * 1.02;
     b.position.z = -0.08 - len * f;
@@ -1501,7 +1845,7 @@ function updateWhipRope() {
   if (!R.ready) {
     // start out lying straight back from the hand
     const b = fwd(p.faceYaw);
-    for (let i = 1; i <= N; i++) P[i].set(P[0].x - b.x * WL * i, WHIP_GROUND, P[0].z - b.z * WL * i);
+    for (let i = 1; i <= N; i++) P[i].set(P[0].x - b.x * WL * i, groundH(P[0].x - b.x * WL * i, P[0].z - b.z * WL * i) + WHIP_GROUND, P[0].z - b.z * WL * i);
     for (let i = 0; i <= N; i++) Q[i].copy(P[i]);
     R.ready = true;
   }
@@ -1511,8 +1855,9 @@ function updateWhipRope() {
     const vx = (x.x - o.x) * 0.9, vy = (x.y - o.y) * 0.9, vz = (x.z - o.z) * 0.9;
     o.copy(x);
     x.x += vx; x.y += Math.min(vy, 0.05) - 14 * dt * dt; x.z += vz;
-    if (x.y < WHIP_GROUND + 0.02) {
-      x.y = Math.max(x.y, WHIP_GROUND);
+    const floor = groundH(x.x, x.z) + WHIP_GROUND;
+    if (x.y < floor + 0.02) {
+      x.y = Math.max(x.y, floor);
       o.x = lerp(o.x, x.x, 0.6); o.z = lerp(o.z, x.z, 0.6);     // drags on the ground
     }
   }
@@ -1521,11 +1866,11 @@ function updateWhipRope() {
     _wd.subVectors(P[i], P[i - 1]);
     const l = _wd.length() || 1;
     P[i].copy(P[i - 1]).addScaledVector(_wd, WL / l);
-    if (P[i].y < WHIP_GROUND) P[i].y = WHIP_GROUND;
+    P[i].y = Math.max(P[i].y, groundH(P[i].x, P[i].z) + WHIP_GROUND);
   }
   // 3) point each link along the rope, blended into the lash pose while attacking
-  const lashK = p.swinging ? Math.min(1, p.swingT / WHIP_TIME) : -1;
-  const lashW = lashK < 0 ? 0 : Math.min(1, p.swingT / 0.07);
+  const lashK = p.swinging ? Math.min(1, p.swingT / weapon.time) : -1;
+  const lashW = lashK < 0 ? 0 : Math.min(1, p.swingT / 0.04);
   for (let i = 0; i < N; i++) {
     const s = whipSegs[i];
     s.parent.getWorldQuaternion(_wpq).invert();
@@ -1555,13 +1900,12 @@ function updateWhipRope() {
 }
 
 // ---- Shields: carried on the back with a minimap of nearby enemies painted on them ----
+// What each map shows: every shield has the route and the enemies; topo adds the lie of the land,
+// colors adds what kind each enemy is. hits: how many it takes to cover the map completely.
 const SHIELDS = {
-  tower: { key: 'tower', name: 'Tower Shield', shape: 'rect', w: 0.6, h: 0.86, mapRange: 34, mapRes: 256, colors: true, hits: 8, raise: 0.35, jump2: 0.6, slamR: 4.6, slow: 0.45,
-    lines: ['Big map: wide range, shows enemy types', 'Takes 8 blocked hits or slams to black out', 'Slow to raise and lower', 'Weaker double jump, widest ground slam'] },
-  round: { key: 'round', name: 'Round Shield', shape: 'round', r: 0.33, mapRange: 18, mapRes: 192, colors: false, hits: 4, raise: 0.12, jump2: 1, slamR: 2.8, slow: 0.7,
-    lines: ['Small map: short range, plain dots', 'Takes 4 blocked hits or slams to black out', 'Quick to raise and lower', 'Full double jump, small ground slam'] },
-  glass: { key: 'glass', name: 'Glass Shield', shape: 'hex', r: 0.24, mapRange: 22, mapRes: 160, colors: true, hits: 1, raise: 0.08, jump2: 1, slamR: 3.4, slow: 0.75, glass: true,
-    lines: ['Clear map while it is whole', 'Shatters on any blocked hit or ground slam', 'Rebuilds itself after a few seconds', 'Fastest to raise, full double jump'] },
+  tower: { key: 'tower', name: 'Tower Shield', shape: 'rect', w: 0.6, h: 0.86, mapRange: 34, mapRes: 256, topo: true, colors: true, hits: 8, raise: 0.35, jump2: 0.6, slamR: 4.6, slow: 0.45 },
+  round: { key: 'round', name: 'Round Shield', shape: 'round', r: 0.33, mapRange: 26, mapRes: 192, topo: true, colors: false, hits: 4, raise: 0.12, jump2: 1, slamR: 2.8, slow: 0.7 },
+  glass: { key: 'glass', name: 'Glass Shield', shape: 'hex', r: 0.24, mapRange: 18, mapRes: 160, topo: false, colors: false, hits: 1, raise: 0.08, jump2: 1, slamR: 3.4, slow: 0.75, glass: true },
 };
 let shieldDef = SHIELDS.round;
 const shieldG = new THREE.Group();
@@ -1613,6 +1957,47 @@ function addShieldParts(shieldG, def, faceMat) {
     shieldG.add(mesh(new THREE.CircleGeometry(def.r * 0.85, 6), faceMat, 0, 0, 0.018, false));
   }
 }
+// The lie of the land: high ground pale, hollows dark, with a contour line at every step up
+const TOPO_N = 30, topoCanvas = document.createElement('canvas'), topoH = new Float32Array((TOPO_N + 1) * (TOPO_N + 1));
+topoCanvas.width = topoCanvas.height = TOPO_N + 1;
+function drawTopo(g, S, heightAt) {              // heightAt(u, v): the ground at a map spot, u and v from 0 to 1
+  const N = TOPO_N, W = N + 1, tg = topoCanvas.getContext('2d'), img = tg.createImageData(W, W);
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const h = topoH[j * W + i] = heightAt(i / N, j / N), k = clamp(0.5 + h / 7, 0, 1), o = (j * W + i) * 4;
+    img.data[o] = lerp(18, 112, k); img.data[o + 1] = lerp(12, 76, k); img.data[o + 2] = lerp(18, 56, k); img.data[o + 3] = 255;
+  }
+  tg.putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(topoCanvas, 0.5, 0.5, N, N, 0, 0, S, S);
+  g.strokeStyle = 'rgba(255,205,160,0.42)';
+  g.lineWidth = Math.max(1, S / 170);
+  g.beginPath();
+  const c = S / N, pts = [];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const a = topoH[j * W + i], b = topoH[j * W + i + 1], d = topoH[(j + 1) * W + i + 1], e = topoH[(j + 1) * W + i];
+    for (let L = Math.ceil(Math.min(a, b, d, e)); L <= Math.max(a, b, d, e); L++) {
+      pts.length = 0;
+      if ((a < L) !== (b < L)) pts.push(i + (L - a) / (b - a), j);
+      if ((b < L) !== (d < L)) pts.push(i + 1, j + (L - b) / (d - b));
+      if ((e < L) !== (d < L)) pts.push(i + (L - e) / (d - e), j + 1);
+      if ((a < L) !== (e < L)) pts.push(i, j + (L - a) / (e - a));
+      for (let k = 0; k + 3 < pts.length; k += 4) { g.moveTo(pts[k] * c, pts[k + 1] * c); g.lineTo(pts[k + 2] * c, pts[k + 3] * c); }
+    }
+  }
+  g.stroke();
+}
+// One enemy on the map: with types shown, each kind has its own colour and shape
+const MARK = { darter: '#30e8ff', gulper: '#9cff50', brute: '#d08aff' };
+function drawEnemyMark(g, x, y, S, kind, elite) {
+  const r = S * (kind ? 0.036 : 0.028);
+  g.beginPath();
+  if (kind === 'darter') { g.moveTo(x, y - r * 1.2); g.lineTo(x + r, y + r * 0.8); g.lineTo(x - r, y + r * 0.8); g.closePath(); }
+  else if (kind === 'brute') g.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8);
+  else g.arc(x, y, r, 0, Math.PI * 2);
+  g.fillStyle = !kind ? '#ff5a46' : elite ? '#ff1a1a' : MARK[kind];
+  g.fill();
+  g.strokeStyle = kind && elite ? '#ffd0d0' : 'rgba(10,4,6,0.9)'; g.lineWidth = S * 0.008; g.stroke();
+}
 function drawShieldMap() {
   if (!mapCanvas) return;
   const c = mapCanvas, g = c.getContext('2d'), S = c.width, C = S / 2, def = shieldDef, p = player;
@@ -1620,10 +2005,14 @@ function drawShieldMap() {
   g.fillStyle = def.glass ? 'rgba(10,30,40,0.55)' : '#170b0d';
   g.clearRect(0, 0, S, S);
   g.fillRect(0, 0, S, S);
+  const f = fwd(camYaw), r = right(camYaw);
+  if (def.topo) drawTopo(g, S, (u, v) => {
+    const a = (u * S - C) / sc, b = (C - v * S) / sc;
+    return groundH(p.x + r.x * a + f.x * b, p.z + r.z * a + f.z * b);
+  });
   g.strokeStyle = def.glass ? 'rgba(190,240,255,0.25)' : 'rgba(255,110,90,0.18)';
   g.lineWidth = Math.max(1, S / 160);
   for (const k of [0.33, 0.66, 1]) { g.beginPath(); g.arc(C, C, R * k, 0, Math.PI * 2); g.stroke(); }
-  const f = fwd(camYaw), r = right(camYaw);
   const toMap = (wx, wz) => { const dx = wx - p.x, dz = wz - p.z; return [C + (dx * r.x + dz * r.z) * sc, C - (dx * f.x + dz * f.z) * sc]; };
   // the route to the flag: a dotted line, with an arrow on the rim when the flag is off the map
   if (flag.active) {
@@ -1651,10 +2040,7 @@ function drawShieldMap() {
     if (e.state === 'dying') continue;
     const [x, y] = toMap(e.x, e.z);
     if (Math.hypot(x - C, y - C) > R) continue;
-    const col = !def.colors ? '#ff5a46' : e.elite ? '#ff1a1a' : e.T === SKITTER ? '#30e8ff' : e.T === DUSKTOAD ? '#9cff50' : '#c070ff';
-    g.fillStyle = col;
-    g.beginPath(); g.arc(x, y, S * (def.colors ? 0.03 : 0.025), 0, Math.PI * 2); g.fill();
-    if (def.colors && e.elite) { g.strokeStyle = '#ffd0d0'; g.lineWidth = S * 0.008; g.stroke(); }
+    drawEnemyMark(g, x, y, S, !def.colors ? '' : e.T === SKITTER ? 'darter' : e.T === DUSKTOAD ? 'gulper' : 'brute', e.elite);
   }
   // you: an arrow in the middle pointing where you face
   const ff = fwd(p.faceYaw), a = Math.atan2(ff.x * r.x + ff.z * r.z, ff.x * f.x + ff.z * f.z), s = S * 0.055;
@@ -1865,7 +2251,7 @@ function updateSkyBeam() {
   if (!skyBeam.visible) return;
   const dx = flag.x - p.x, dz = flag.z - p.z, d = Math.hypot(dx, dz) || 1;
   const drawD = Math.min(d, B.maxDraw);
-  skyBeam.position.set(p.x + dx / d * drawD, 0, p.z + dz / d * drawD);
+  skyBeam.position.set(p.x + dx / d * drawD, groundH(p.x + dx / d * drawD, p.z + dz / d * drawD) - 1, p.z + dz / d * drawD);
   const wide = clamp(drawD / 25, 1, 6) * (1 + (1 - a) * 0.4);     // wider far off; it swells as it fades
   skyBeam.scale.set(wide, B.height, wide);
   skyBeam.rotation.y = Math.atan2(dx, dz);
@@ -1896,7 +2282,8 @@ function placeFlag() {
   flag.x = player.x + Math.cos(a) * d;
   flag.z = player.z + Math.sin(a) * d;
   flag.active = true;
-  flagG.position.set(flag.x, 0, flag.z);
+  addFlat(flag.x, flag.z);                 // it stands in a level clearing
+  flagG.position.set(flag.x, groundH(flag.x, flag.z), flag.z);
   flagG.visible = true;
   safeDome.material.opacity = 0;
 }
@@ -1914,9 +2301,9 @@ function beginRound() {
 function startSafe() {
   safe = { t: 0, tick: 0 };
   rs.time = elapsed - roundStart;
-  for (const e of enemies) { burst(e.x, 0.6, e.z, 0xffd080, 8, 4); dropEnemy(e); e.mat.dispose(); }
+  for (const e of enemies) { gburst(e.x, 0.6, e.z, 0xffd080, 8, 4); dropEnemy(e); e.mat.dispose(); }
   enemies = [];
-  burst(flag.x, 1, flag.z, 0xffd080, 30, 6);
+  gburst(flag.x, 1, flag.z, 0xffd080, 30, 6);
 }
 function updateRound(dt) {
   if (!flag.active) return;
@@ -1979,7 +2366,6 @@ function weaponIcon(key) {
     `<rect x="34" y="${25 - 14 * w}" width="6" height="${28 * w}" fill="#6a6f78"/><rect x="40" y="${25 - 4 * w}" width="${len}" height="${8 * w}" fill="${red}"/>` +
     `<polygon points="${40 + len},${25 - 4 * w} ${52 + len},25 ${40 + len},${25 + 4 * w}" fill="${red}"/></svg>`;
   if (key === 'long') return sword(100, 1.2);
-  if (key === 'short') return sword(58, 0.85);
   if (key === 'mace') {
     // a thick blunt club: thin at the grip, swelling to a rounded end, with iron bands and studs
     return `<svg viewBox="0 0 160 50" width="150" height="48"><circle cx="10" cy="25" r="5" fill="${gold}"/><rect x="14" y="21" width="22" height="8" rx="2" fill="#6a4a30"/>` +
@@ -1991,10 +2377,13 @@ function weaponIcon(key) {
     `<path d="M30 25 C 55 5, 70 45, 95 25 S 135 8, 154 22" stroke="${red}" stroke-width="5" fill="none" stroke-dasharray="11 3" stroke-linecap="round"/></svg>`;
 }
 function shieldIcon(key) {
-  const map = `<circle cx="0" cy="0" r="3" fill="#f0e2c8"/><circle cx="10" cy="-8" r="2.5" fill="#c070ff"/><circle cx="-9" cy="6" r="2.5" fill="#30e8ff"/><line x1="0" y1="0" x2="6" y2="14" stroke="#ffd25a" stroke-width="2" stroke-dasharray="3 2"/>`;
-  if (key === 'tower') return `<svg viewBox="-40 -40 80 80" width="70" height="70"><rect x="-22" y="-32" width="44" height="64" rx="3" fill="#3a2a22" stroke="#9a7a48" stroke-width="3"/><rect x="-17" y="-27" width="34" height="54" fill="#170b0d"/>${map}</svg>`;
-  if (key === 'round') return `<svg viewBox="-40 -40 80 80" width="70" height="70"><circle r="26" fill="#3a2a22" stroke="#9a7a48" stroke-width="3"/><circle r="21" fill="#170b0d"/><circle r="3" fill="#f0e2c8"/><circle cx="8" cy="-7" r="2.5" fill="#ff5a46"/></svg>`;
-  return `<svg viewBox="-40 -40 80 80" width="70" height="70"><polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="rgba(150,230,255,0.25)" stroke="#bff4ff" stroke-width="2"/>${map}</svg>`;
+  const me = '<circle r="3" fill="#f0e2c8"/>', way = '<line x1="0" y1="0" x2="7" y2="-15" stroke="#ffd25a" stroke-width="2" stroke-dasharray="3 2"/>';
+  const land = '<path d="M-16 8 C-9 1 -5 14 3 9 S12 3 16 8 M-16 14 C-8 8 -3 19 5 14 S12 9 15 14 M-14 -9 C-9 -15 -3 -12 -5 -7 S-13 -3 -14 -9 Z" stroke="#b08a6a" stroke-width="1.3" fill="none"/>';
+  const dots = '<circle cx="11" cy="-3" r="2.6" fill="#ff5a46"/><circle cx="-9" cy="4" r="2.6" fill="#ff5a46"/>';
+  const kinds = '<path d="M11 -7 L14 -1 L8 -1 Z" fill="#30e8ff"/><rect x="-12" y="1" width="5.5" height="5.5" fill="#d08aff"/><circle cx="6" cy="19" r="2.8" fill="#9cff50"/>';
+  if (key === 'tower') return `<svg viewBox="-40 -40 80 80" width="70" height="70"><rect x="-22" y="-32" width="44" height="64" rx="3" fill="#3a2a22" stroke="#9a7a48" stroke-width="3"/><rect x="-17" y="-27" width="34" height="54" fill="#170b0d"/>${land}${way}${kinds}${me}</svg>`;
+  if (key === 'round') return `<svg viewBox="-40 -40 80 80" width="70" height="70"><circle r="26" fill="#3a2a22" stroke="#9a7a48" stroke-width="3"/><circle r="21" fill="#170b0d"/>${land}${way}${dots}${me}</svg>`;
+  return `<svg viewBox="-40 -40 80 80" width="70" height="70"><polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="rgba(150,230,255,0.25)" stroke="#bff4ff" stroke-width="2"/>${way}${dots}${me}</svg>`;
 }
 function comboIcon(key) {
   if (key === 'bolts') {
@@ -2084,44 +2473,47 @@ const DETAIL = {
       ['Pace', 'Almost no pause between strikes', false]] },
   },
   weapon: {
-    long: { tag: 'Reach over power', traits: [
-      ['Reach', 'Long', true],
-      ['Power', 'Light hits', false],
-      ['Knockback', 'Normal', null],
-      ['Wear', 'Each hit you take shortens the blade a lot', false]] },
-    short: { tag: 'Power over reach', traits: [
-      ['Reach', 'Short', false],
-      ['Power', 'Heavy hits', true],
-      ['Knockback', 'Normal', null],
-      ['Wear', 'Each hit you take shortens the blade only a little', true]] },
-    mace: { tag: 'Crushing weight', traits: [
-      ['Reach', 'Very short', false],
-      ['Power', 'Crushing hits', true],
-      ['Knockback', 'Huge: sends enemies flying', true],
-      ['Wear', 'Each hit you take thins the club and weakens its blows', false]] },
-    whip: { tag: 'Reach for days', traits: [
-      ['Reach', 'Longest by far', true],
-      ['Power', 'The weakest hits', false],
+    whip: { tag: 'Fast, precise, measured', traits: [
+      ['Speed', 'Fast lashes', true],
+      ['Reach', 'Longest by far, along a narrow line', true],
+      ['Power', 'Weak hits', false],
       ['Knockback', 'Normal', null],
       ['Wear', 'Each hit you take breaks off a link', false],
-      ['Only the whip', 'You always know exactly how many hits you have left', true]] },
+      ['Info readability', 'Exact: count the links to know how many hits you have left', true]] },
+    long: { tag: 'The middle of the road', traits: [
+      ['Speed', 'Normal', null],
+      ['Reach', 'Long, in a wide sweep', true],
+      ['Power', 'Normal', null],
+      ['Knockback', 'Normal', null],
+      ['Wear', 'Each hit you take shortens the blade', false],
+      ['Info readability', 'Rough: the blade\'s length tells you about how much is left', null]] },
+    mace: { tag: 'Slow, crushing weight', traits: [
+      ['Speed', 'Slow swings', false],
+      ['Reach', 'Short', false],
+      ['Power', 'Crushing hits', true],
+      ['Knockback', 'Huge: sends enemies flying', true],
+      ['Wear', 'Each hit you take thins the club and weakens its blows', false],
+      ['Info readability', 'Vague: the club thins and fades, but it is hard to tell how much is left', false]] },
   },
   shield: {
-    tower: { tag: 'A wall with a big map', traits: [
-      ['Map', 'Big, shows enemy types', true],
-      ['Toughness', 'Takes many hits before it blacks out', true],
+    tower: { tag: 'A wall with a full map', traits: [
+      ['Info readability', 'Easy: a big face and a wide view', true],
+      ['Level of detail', 'Full: the land, the way to the flag, enemies and their types', true],
+      ['Obstruction of information', 'It takes many hits to cover the map completely', true],
       ['Raise', 'Slow', false],
       ['Double jump', 'Weaker', false],
       ['Slam', 'Wide', true]] },
-    round: { tag: 'Quick and light', traits: [
-      ['Map', 'Small, plain dots', false],
-      ['Toughness', 'Blacks out after a few hits', false],
+    round: { tag: 'Quick, with a fair map', traits: [
+      ['Info readability', 'Normal', null],
+      ['Level of detail', 'The land, the way to the flag and enemies, but not their types', null],
+      ['Obstruction of information', 'A few hits cover the map completely', null],
       ['Raise', 'Quick', true],
       ['Double jump', 'Normal', null],
       ['Slam', 'Small', false]] },
     glass: { tag: 'Clear until it breaks', traits: [
-      ['Map', 'Crystal clear, shows enemy types', true],
-      ['Toughness', 'Shatters on any hit, then slowly rebuilds itself', false],
+      ['Info readability', 'Clean and uncluttered, on a small face', true],
+      ['Level of detail', 'Bare: only the way to the flag and enemies', false],
+      ['Obstruction of information', 'One hit and the whole map is gone, until it slowly rebuilds itself', false],
       ['Raise', 'Fastest', true],
       ['Double jump', 'Normal', null],
       ['Slam', 'Normal', null]] },
@@ -2146,10 +2538,10 @@ const STEPS = [
     intro: 'Difficulty sets how fast, how many, how tough and how fierce the enemies are. It never changes your own gear.',
     list: () => Object.values(DIFFS), get: () => pick.diff, set: v => { pick.diff = v; }, icon: v => diffIcon(v) },
   { kind: 'weapon', label: 'Weapon', title: 'Choose your weapon',
-    intro: 'Your weapon is your health bar. Every weapon starts with the same health, and every hit you take breaks off the same share of it. When it is gone, the run is over. Weapons differ in how far they reach, how hard they hit and how they wear down.',
+    intro: 'Your weapon is your health bar. Every weapon starts with the same health, and every hit you take breaks off the same share of it. When it is gone, the run is over. Weapons differ in how fast they are, how hard they hit and how clearly they show the health you have left.',
     list: () => Object.values(WEAPONS), get: () => pick.weapon, set: v => { pick.weapon = v; }, icon: v => weaponIcon(v.key) },
   { kind: 'shield', label: 'Shield', title: 'Choose your shield',
-    intro: 'Raise your shield to block attacks from the front. Carried on your back, its face is your map: it shows the enemies around you and the way to the flag. Every hit the shield takes clouds the map, until you can no longer read it.',
+    intro: 'Raise your shield to block attacks from the front. Carried on your back, its face is your map: every shield shows the way to the flag and the enemies around you, and the bigger ones show more. Every hit the shield takes covers part of the map, until you can no longer read it.',
     list: () => Object.values(SHIELDS), get: () => pick.shield, set: v => { pick.shield = v; }, icon: v => shieldIcon(v.key) },
   { kind: 'combo', label: 'Combo', title: 'Choose your combo power',
     intro: 'Kill enemies one after another without being hit to build a combo (it starts at two kills). Your combo power turns that streak into a ranged attack, or you can spend it mending your shield instead. Getting hit resets it.',
@@ -2216,13 +2608,14 @@ function pvMapTexture(def) {
   const g = c.getContext('2d');
   g.fillStyle = def.glass ? 'rgba(10,30,40,0.55)' : '#170b0d';
   g.fillRect(0, 0, S, S);
+  if (def.topo) drawTopo(g, S, (u, v) => Math.sin(u * 5.2 + 0.6) * 1.9 + Math.cos(v * 6 + u * 2.4) * 1.7);
   g.strokeStyle = def.glass ? 'rgba(190,240,255,0.3)' : 'rgba(255,110,90,0.22)';
   g.lineWidth = 2;
   for (const k of [0.33, 0.66, 1]) { g.beginPath(); g.arc(C, C, R * k, 0, Math.PI * 2); g.stroke(); }
   g.setLineDash([9, 6]); g.strokeStyle = 'rgba(255,215,90,0.9)'; g.lineWidth = 5;
   g.beginPath(); g.moveTo(C, C); g.lineTo(C + R * 0.55, C - R * 0.6); g.stroke(); g.setLineDash([]);
-  const dots = [[-0.5, -0.3, '#30e8ff'], [0.3, 0.45, '#9cff50'], [-0.25, 0.55, '#c070ff'], [0.6, 0.1, '#30e8ff'], [-0.65, 0.2, '#ff1a1a']];
-  for (const [x, y, col] of dots) { g.fillStyle = def.colors ? col : '#ff5a46'; g.beginPath(); g.arc(C + x * R, C + y * R, S * 0.03, 0, Math.PI * 2); g.fill(); }
+  for (const [x, y, kind, elite] of [[-0.5, -0.3, 'darter'], [0.3, 0.45, 'gulper'], [-0.25, 0.55, 'brute'], [0.6, 0.1, 'darter'], [-0.65, 0.2, 'gulper', true]])
+    drawEnemyMark(g, C + x * R, C + y * R, S, def.colors ? kind : '', elite);
   g.fillStyle = '#f0e2c8';
   g.beginPath(); g.moveTo(C, C - 14); g.lineTo(C + 11, C + 10); g.lineTo(C - 11, C + 10); g.fill();
   return new THREE.CanvasTexture(c);
@@ -2517,17 +2910,19 @@ const tipWorld = new THREE.Vector3();
 const tmpV = new THREE.Vector3();
 
 function init() {
+  newWorld();
   whipRope.ready = false;
-  if (thrown) { if (thrown.ring) scene.remove(thrown.ring); freeBomb(thrown); thrown = null; }
+  if (thrown) { if (thrown.ring) dropDrape(thrown.ring); freeBomb(thrown); thrown = null; }
   for (const e of enemies) dropEnemy(e);
   for (const p of particles) scene.remove(p.m);
   for (const o of orbs) scene.remove(o.g);
   for (const b of bolts) scene.remove(b.g);
   bolts = [];
-  for (const s of shocks) { scene.remove(s.ring); scene.remove(s.disc); }
+  for (const s of shocks) { dropDrape(s.ring); dropDrape(s.disc); }
   for (const s of plumeSegs) { s.a = s.w = s.z = s.wz = 0; }
   player = {
-    y: 0, vy: 0, grounded: true, landT: 0, heavy: null, heavyCd: 0, stab: 0, thrust: 0,
+    y: 0, gy: groundH(0, 0), vy: 0, grounded: true,      // y: height above the ground; gy: the ground under your feet
+    landT: 0, heavy: null, heavyCd: 0, stab: 0, thrust: 0,
     aiming: false, aimBlend: 0, boltCd: 0, throwT: 0, bombThrowT: 0, mending: false, mendT: 0, mendBlend: 0, jumps: 0, flipT: 0,
     blocking: false, blockBlend: 0, obscure: 0, shieldBroken: false, shieldRebuild: 0, shieldPop: 0, whipBuf: 0,
     spinYaw: 0, sTrailA: 0, sFrom: 0, sTo: 0,
@@ -2542,7 +2937,7 @@ function init() {
   banner = null; swingId = 0; shake = 0; overTimer = 0; hurtT = 0; hitStop = 0; fovKick = 0;
   camYaw = 0; camPitch = 0.3;
   playerG.visible = true;
-  playerG.position.set(0, 0, 0);
+  playerG.position.set(0, player.gy, 0);
   playerG.rotation.set(0, 0, 0);
   player.dispLen = weaponLen();
   round = 0; roundStart = 0; safe = null; rs = null; stats = newStats();
@@ -2579,6 +2974,17 @@ function burst(x, y, z, color, n, spd, geo = partGeo) {
     const life = 0.4 + Math.random() * 0.45;
     particles.push({ m, vx: Math.cos(a) * s, vy: 2 + Math.random() * 4, vz: Math.sin(a) * s, life, max: life, spin: 0 });
   }
+}
+
+// The same, with the height measured from the ground at that spot
+const gburst = (x, up, z, ...rest) => burst(x, groundH(x, z) + up, z, ...rest);
+// A ring of force and a disc of light spreading over the ground
+function addShock(x, z, R, life, ringCol, discCol) {
+  const mk = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const ring = makeDrape(drapeRingGeo, mk(ringCol)), disc = makeDrape(drapeDiscGeo, mk(discCol));
+  drape(ring, x, z, R * 0.25, 0.1); drape(disc, x, z, R * 0.25, 0.08);
+  scene.add(ring, disc);
+  shocks.push({ ring, disc, x, z, R, life, max: life });
 }
 
 // Weapon breaking: what flies off depends on the weapon. A sword loses a piece of blade the
@@ -2680,13 +3086,18 @@ function updateAimTarget() {
   let best = 40;
   for (const e of enemies) {
     if (e.state === 'dying' || e.state === 'spawn') continue;
-    const cx = e.x - cp.x, cy = 0.7 - cp.y, cz = e.z - cp.z;
+    const cx = e.x - cp.x, cy = groundH(e.x, e.z) + 0.7 - cp.y, cz = e.z - cp.z;
     const tca = cx * aimDir.x + cy * aimDir.y + cz * aimDir.z;
     if (tca < 2) continue;
     const d2 = cx * cx + cy * cy + cz * cz - tca * tca, rr = (e.r + 0.35) ** 2;
     if (d2 < rr) best = Math.min(best, tca - Math.sqrt(rr - d2));
   }
-  if (aimDir.y < -0.01) best = Math.min(best, -cp.y / aimDir.y);
+  // walk along the ray until it meets the hills
+  for (let k = 1, was = 0; k <= best; k++) {
+    const gap = cp.y + aimDir.y * k - groundH(cp.x + aimDir.x * k, cp.z + aimDir.z * k);
+    if (gap <= 0) { best = k > 1 ? k - 1 + was / (was - gap) : k; break; }
+    was = gap;
+  }
   aimTarget.copy(cp).addScaledVector(aimDir, best);
 }
 function throwBolt() {
@@ -2800,7 +3211,7 @@ let thrown = null;          // the bomb in the air / on the ground, if any
 function comboBomb() {
   const p = player;
   if (state !== 'play' || thrown || p.bombThrowT > 0) return;
-  if (combo <= 0) { burst(p.x, 2.7, p.z, 0x6a6050, 6, 2); return; }   // nothing to throw yet
+  if (combo <= 0) { gburst(p.x, 2.7, p.z, 0x6a6050, 6, 2); return; }   // nothing to throw yet
   const n = combo, f = fwd(camYaw);
   combo = 0; chain = 0;                        // the streak leaves your head with the bomb
   noteAttack();
@@ -2813,7 +3224,7 @@ function comboBomb() {
   b.g.position.copy(heldBomb.g.position);
   b.g.scale.setScalar(bombScale(n));
   scene.add(b.g);
-  thrown = { ...b, n, R: bombRadius(n), phase: 'grab', t: 0, from: new THREE.Vector3(), to: new THREE.Vector3(p.x + f.x * BOMB_THROW, 0.3, p.z + f.z * BOMB_THROW), ring: null };
+  thrown = { ...b, n, R: bombRadius(n), phase: 'grab', t: 0, from: new THREE.Vector3(), to: new THREE.Vector3(p.x + f.x * BOMB_THROW, groundH(p.x + f.x * BOMB_THROW, p.z + f.z * BOMB_THROW) + 0.3, p.z + f.z * BOMB_THROW), ring: null };
 }
 function updateThrownBomb(dt) {
   const b = thrown;
@@ -2823,7 +3234,7 @@ function updateThrownBomb(dt) {
   energizeBomb(b);
   if (b.phase === 'grab') {
     // the hand closes on it overhead: it rides up with the arm, then leaves
-    b.g.position.set(p.x, p.y + 2.5 + bombScale(b.n) * 0.3, p.z);
+    b.g.position.set(p.x, p.gy + p.y + 2.5 + bombScale(b.n) * 0.3, p.z);
     if (b.t >= BOMB_GRAB) { b.phase = 'fly'; b.t = 0; b.from.copy(b.g.position); }
   } else if (b.phase === 'fly') {
     const k = Math.min(1, b.t / BOMB_FLIGHT);
@@ -2831,11 +3242,10 @@ function updateThrownBomb(dt) {
     b.g.position.y += Math.sin(k * Math.PI) * 1.4;
     if (k >= 1) {
       b.phase = 'fuse'; b.t = 0;
-        burst(b.to.x, 0.15, b.to.z, 0x5a4a44, 10, 3);
+        gburst(b.to.x, 0.15, b.to.z, 0x5a4a44, 10, 3);
       // only now, with the bomb on the ground, does its blast range show
-      b.ring = new THREE.Mesh(shockGeo, new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      b.ring.position.set(b.to.x, 0.05, b.to.z);
-      b.ring.scale.setScalar(b.R);
+      b.ring = makeDrape(drapeRingGeo, new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      drape(b.ring, b.to.x, b.to.z, b.R, 0.1);
       scene.add(b.ring);
     }
   } else {
@@ -2843,7 +3253,7 @@ function updateThrownBomb(dt) {
     const k = b.t / BOMB_FUSE, beat = Math.sin(b.t * (14 + k * 40)) > 0;
     b.g.scale.setScalar(bombScale(b.n) * (1 + k * 0.25 + (beat ? 0.05 : 0)));
     b.ring.material.opacity = 0.2 + k * 0.4 + (beat ? 0.1 : 0);
-    if (b.t >= BOMB_FUSE) { explodeBomb(b); scene.remove(b.ring); b.ring.material.dispose(); freeBomb(b); thrown = null; }
+    if (b.t >= BOMB_FUSE) { explodeBomb(b); dropDrape(b.ring); freeBomb(b); thrown = null; }
   }
 }
 function explodeBomb(b) {
@@ -2860,14 +3270,10 @@ function explodeBomb(b) {
     }
   }
   stats.bombKills += killed;
-  const mk = col => new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const ring = new THREE.Mesh(shockGeo, mk(0xffb030)), disc = new THREE.Mesh(shockDiscGeo, mk(0xff5010));
-  ring.position.set(c.x, 0.06, c.z); disc.position.set(c.x, 0.04, c.z);
-  scene.add(ring, disc);
-  shocks.push({ ring, disc, R, life: 0.55, max: 0.55 });
-  burst(c.x, 0.8, c.z, 0xffd23a, 24 + Math.min(40, n * 3), 6 + R * 0.4);
-  burst(c.x, 0.3, c.z, 0xff7a30, 16 + Math.min(30, n * 2), 4 + R * 0.5);
-  burst(c.x, 0.5, c.z, 0x2a2024, 14, 5);
+  addShock(c.x, c.z, R, 0.55, 0xffb030, 0xff5010);
+  gburst(c.x, 0.8, c.z, 0xffd23a, 24 + Math.min(40, n * 3), 6 + R * 0.4);
+  gburst(c.x, 0.3, c.z, 0xff7a30, 16 + Math.min(30, n * 2), 4 + R * 0.5);
+  gburst(c.x, 0.5, c.z, 0x2a2024, 14, 5);
   shake = Math.max(shake, Math.min(0.9, 0.3 + n * 0.05));
   hitStop = 0.12; fovKick = 6;
 }
@@ -2878,7 +3284,7 @@ function updateComboCounter(dt) {
   paintBombNumber(h, combo);
   const s = bombScale(combo);
   h.g.scale.setScalar(s);
-  h.g.position.set(p.x, p.y + 2.5 + s * 0.3 + Math.sin(t * 2.5) * 0.05, p.z);
+  h.g.position.set(p.x, p.gy + p.y + 2.5 + s * 0.3 + Math.sin(t * 2.5) * 0.05, p.z);
   energizeBomb(h);
 }
 function segDist3(c, a, b) {
@@ -2904,7 +3310,7 @@ function updateBolts(dt) {
     let done = b.life <= 0;
     for (const e of enemies) {
       if (done || e.state === 'dying' || e.state === 'spawn') continue;
-      center.set(e.x, 0.7, e.z);
+      center.set(e.x, groundH(e.x, e.z) + 0.7, e.z);
       if (segDist3(center, prev, b.pos) < e.r + 0.45) {
         swingId++;
         hitEnemy(e, true);                                     // a bolt kills anything in one hit, but doesn't add to the combo
@@ -2914,7 +3320,7 @@ function updateBolts(dt) {
       }
     }
     if (!done && b.left <= 0) { burst(b.end.x, b.end.y, b.end.z, 0xffd23a, 12, 4); done = true; }   // reached the aim point
-    if (!done && b.pos.y <= 0.05) { burst(b.pos.x, 0.1, b.pos.z, 0xffd23a, 10, 4); done = true; }
+    if (!done && b.pos.y <= groundH(b.pos.x, b.pos.z) + 0.05) { gburst(b.pos.x, 0.1, b.pos.z, 0xffd23a, 10, 4); done = true; }
     if (done) scene.remove(b.g);
     return !done;
   });
@@ -2965,8 +3371,8 @@ function jump() {
     p.vy = DOUBLE_JUMP_VEL * shieldDef.jump2;     // a heavy tower shield weighs down the second jump
     p.jumps = 2;
     p.flipT = 0.001;
-    burst(p.x, p.y + 0.2, p.z, 0x8a7060, 10, 3);
-    burst(p.x, p.y + 0.2, p.z, 0xff3a2a, 6, 2);
+    gburst(p.x, p.y + 0.2, p.z, 0x8a7060, 10, 3);
+    gburst(p.x, p.y + 0.2, p.z, 0xff3a2a, 6, 2);
   } else return;
   p.grounded = false;
   for (const s of plumeSegs) s.w += 4;
@@ -3014,15 +3420,9 @@ function slamImpact() {
     mapTimer = 0;
   }
   shake = 0.6; hitStop = 0.12; fovKick = 5;
-  const mk = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const ring = new THREE.Mesh(shockGeo, mk(0xff3a2a));
-  const disc = new THREE.Mesh(shockDiscGeo, mk(0xb01010));
-  ring.position.set(p.x, 0.05, p.z);
-  disc.position.set(p.x, 0.03, p.z);
-  scene.add(ring, disc);
-  shocks.push({ ring, disc, R, life: 0.4, max: 0.4 });
-  burst(p.x, 0.2, p.z, 0x3a2a28, 30, 10);
-  burst(p.x, 0.3, p.z, 0xff3b2b, 14, 7);
+  addShock(p.x, p.z, R, 0.4, 0xff3a2a, 0xb01010);
+  gburst(p.x, 0.2, p.z, 0x3a2a28, 30, 10);
+  gburst(p.x, 0.3, p.z, 0xff3b2b, 14, 7);
 }
 
 function spawnEnemy() {
@@ -3041,10 +3441,10 @@ function spawnEnemy() {
   enemies.push(Object.assign(parts, {
     T, x, z, vx: 0, vz: 0, r: T.r, yaw: Math.atan2(player.x - x, player.z - z),
     speed: T === SKITTER ? base * 1.7 : T === DUSKTOAD ? base * 1.2 : base + Math.random() * 0.6,
-    hp: 100 * diff.hp, hitBy: -1, flash: 0, hurtT: 0, phase: Math.random() * 6,   // health is set by the difficulty; blood versions are no tougher
+    hp: 100 * diff.hp, hitBy: -1, flash: 0, hurtT: 0, phase: Math.random() * 6, phase0: Math.random() * 6,   // health is set by the difficulty; blood versions are no tougher
     state: 'spawn', stateT: 0, lx: 0, lz: 0, hitDone: false, dead: false,
   }));
-  burst(x, 0.1, z, 0x3a3540, 12, 3);
+  gburst(x, 0.1, z, 0x3a3540, 12, 3);
 }
 
 // Enemies rise out of the ground all over the field, with most of them ahead of where
@@ -3074,15 +3474,11 @@ function hitEnemy(e, byBolt = false, mult = 1) {
   e.vx = (dx / d) * kb; e.vz = (dz / d) * kb;
   shake = Math.max(shake, heavyHit ? 0.42 : 0.15);
   fovKick = heavyHit ? 4.5 : 2.5;
-  burst(e.x, 0.9, e.z, 0xff3b3b, heavyHit ? 16 : 8, heavyHit ? 6 : 4);
+  gburst(e.x, 0.9, e.z, 0xff3b3b, heavyHit ? 16 : 8, heavyHit ? 6 : 4);
   if (heavyHit) {
     // a ground-shaking thud: dust kicked up and a small shock ring where it lands
-    burst(e.x, 0.15, e.z, 0x5a4a44, 14, 6);
-    const ring = new THREE.Mesh(shockGeo, new THREE.MeshBasicMaterial({ color: 0xff8050, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    const disc = new THREE.Mesh(shockDiscGeo, new THREE.MeshBasicMaterial({ color: 0x802010, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    ring.position.set(e.x, 0.05, e.z); disc.position.set(e.x, 0.03, e.z);
-    scene.add(ring, disc);
-    shocks.push({ ring, disc, R: 1.6, life: 0.25, max: 0.25 });
+    gburst(e.x, 0.15, e.z, 0x5a4a44, 14, 6);
+    addShock(e.x, e.z, 1.6, 0.25, 0xff8050, 0x802010);
   }
   if (e.hp <= 0.5) {
     setState(e, 'dying');
@@ -3126,7 +3522,7 @@ function damagePlayer(e) {
   fovKick = -4;
   const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1;
   p.kbx = (dx / d) * 11; p.kbz = (dz / d) * 11;
-  burst(p.x, 1.1, p.z, 0xff5a5a, 10, 4);
+  gburst(p.x, 1.1, p.z, 0xff5a5a, 10, 4);
   const after = swordLen();
   breakSword(before - after);
   p.dispLen = after;
@@ -3136,8 +3532,8 @@ function damagePlayer(e) {
 function gameOver() {
   state = 'over';
   overTimer = 0.8;
-  burst(player.x, 1, player.z, 0xff3b3b, 40, 7);
-  burst(player.x, 1, player.z, 0x6b7280, 20, 5);
+  gburst(player.x, 1, player.z, 0xff3b3b, 40, 7);
+  gburst(player.x, 1, player.z, 0x6b7280, 20, 5);
   playerG.visible = false;
   shake = 0.6;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -3152,7 +3548,8 @@ function update(dt) {
   for (const pt of particles) {
     pt.vy -= 14 * dt;
     pt.m.position.x += pt.vx * dt; pt.m.position.y += pt.vy * dt; pt.m.position.z += pt.vz * dt;
-    if (pt.m.position.y < 0.05) { pt.m.position.y = 0.05; pt.vy *= -0.35; pt.vx *= 0.6; pt.vz *= 0.6; pt.spin *= 0.5; }
+    const floor = pt.vy < 0 ? groundH(pt.m.position.x, pt.m.position.z) + 0.05 : -1e9;
+    if (pt.m.position.y < floor) { pt.m.position.y = floor; pt.vy *= -0.35; pt.vx *= 0.6; pt.vz *= 0.6; pt.spin *= 0.5; }
     if (pt.spin) { pt.m.rotation.x += pt.spin * dt; pt.m.rotation.y += pt.spin * 0.7 * dt; }
     pt.life -= dt;
     pt.m.scale.setScalar(Math.max(0.01, Math.min(1, pt.life / pt.max * 2)));
@@ -3170,13 +3567,12 @@ function update(dt) {
     s.life -= dt;
     const k = 1 - s.life / s.max;
     const sc = s.R * (0.25 + 0.75 * easeOut(k));
-    s.ring.scale.setScalar(sc);
-    s.disc.scale.setScalar(sc);
+    drape(s.ring, s.x, s.z, sc, 0.1);
+    drape(s.disc, s.x, s.z, sc, 0.08);
     s.ring.material.opacity = 0.9 * (1 - k);
     s.disc.material.opacity = 0.35 * (1 - k) * (1 - k);
     if (s.life > 0) return true;
-    scene.remove(s.ring); scene.remove(s.disc);
-    s.ring.material.dispose(); s.disc.material.dispose();
+    dropDrape(s.ring); dropDrape(s.disc);
     return false;
   });
 
@@ -3213,17 +3609,21 @@ function update(dt) {
   p.faceYaw += angDiff(p.faceYaw, targetYaw) * Math.min(1, dt * (p.swinging ? 30 : 12));
 
   // Small step forward at the start of a swing
-  if (p.swinging && p.swingT < SWING_TIME * 0.5) { const ff = fwd(p.faceYaw), st = 3 * (1 + p.stab); p.x += ff.x * st * dt; p.z += ff.z * st * dt; }
+  if (p.swinging && p.swingT < weapon.time * 0.5) { const ff = fwd(p.faceYaw), st = 0.6 / weapon.time * (1 + p.stab); p.x += ff.x * st * dt; p.z += ff.z * st * dt; }
 
 
   // Jumping
+  pushOut(p, p.r, p.y, dt, 0);                 // stones and ruins are solid
+  const gy = groundH(p.x, p.z);
+  if (!p.grounded) p.y -= gy - p.gy;           // in the air your arc is your own; the hills rise and fall beneath it
+  p.gy = gy;
   const wasAir = !p.grounded;
   p.vy -= GRAVITY * dt;
   p.y += p.vy * dt;
   if (p.y <= 0) {
     if (wasAir) {
       p.landT = clamp(-p.vy / 14, 0.3, 1);
-      burst(p.x, 0.1, p.z, 0x3a3540, 8, 3);
+      gburst(p.x, 0.1, p.z, 0x3a3540, 8, 3);
       for (const s of plumeSegs) s.w += 5;
     }
     p.y = 0; p.vy = 0; p.grounded = true; p.jumps = 0; p.flipT = 0;
@@ -3261,7 +3661,7 @@ function update(dt) {
     // with a delay (see updateWeaponModel), and the tip cracks out straight in front of you.
     // It hits along a narrow line, not a sweep.
     p.swingT += dt;
-    const k = Math.min(1, p.swingT / WHIP_TIME);
+    const k = Math.min(1, p.swingT / weapon.time), k0 = Math.max(0, p.swingT - dt) / weapon.time;
     const wind = k < 0.32 ? easeOut(k / 0.32) : Math.max(0, 1 - (k - 0.32) / 0.14);
     p.bladePitch = lerp(-0.12, 1.35, wind);
     p.bladeYaw = lerp(0.04, 0.3, wind);
@@ -3272,18 +3672,18 @@ function update(dt) {
       shake = Math.max(shake, 0.12);
       fovKick = 2;
     }
-    if (k >= 0.42 && k <= 0.72) {
+    if (k >= 0.42 && k0 <= 0.72) {
       const reach = weaponReach(), Y = p.faceYaw + p.bladeYaw;
       for (const e of enemies) {
         if (e.hitBy === swingId || e.state === 'dying') continue;
         if (segDist(e.x, e.z, sx, sz, sx - Math.sin(Y) * reach, sz - Math.cos(Y) * reach) < e.r + 0.25) hitEnemy(e);
       }
     }
-    if (k >= 1) { p.swinging = false; p.cd = 0.12; p.combatT = 0.5; }
+    if (k >= 1) { p.swinging = false; p.cd = weapon.rest; p.combatT = 0.5; }
   } else if (p.swinging) {
     p.prevBladeYaw = p.bladeYaw;
     p.swingT += dt;
-    const k = Math.min(1, p.swingT / SWING_TIME);
+    const k = Math.min(1, p.swingT / weapon.time);
     const arc = swingArc();
     p.bladeYaw = p.swingDir * arc / 2 - p.swingDir * arc * easeOut(k);
     // Stab: the arm thrusts forward and pulls back
@@ -3302,7 +3702,7 @@ function update(dt) {
         if (segDist(e.x, e.z, sx, sz, bx, bz) < e.r + 0.08) { hitEnemy(e); break; }
       }
     }
-    if (k >= 1) { p.swinging = false; p.cd = SWING_COOLDOWN; p.combatT = 0.5; p.thrust = 0; }
+    if (k >= 1) { p.swinging = false; p.cd = weapon.rest; p.combatT = 0.5; p.thrust = 0; }
   } else if (p.heavy) {
     const h = p.heavy;
     h.t += dt;
@@ -3315,7 +3715,7 @@ function update(dt) {
       h.recT += dt;
       if (h.recT >= SLAM_REC) { p.heavy = null; p.heavyCd = HEAVY_COOLDOWN; p.combatT = 0.5; }
     } else if (h.phase === 'charge') {
-      h.charge = Math.min(1, h.t / SPIN_FULL_CHARGE);
+      h.charge = Math.min(1, h.t / (SPIN_FULL_CHARGE * weapon.pace));
       p.bladeYaw = lerp(p.bladeYaw, 1.9, Math.min(1, dt * 12));      // sword drawn back across the body
       p.bladePitch = lerp(p.bladePitch, 0.15, Math.min(1, dt * 12));
       if (h.charge >= 1 && !h.full) {                               // fully charged: flash so you feel it
@@ -3333,7 +3733,7 @@ function update(dt) {
       }
     } else if (h.phase === 'spin') {
       h.spinT += dt;
-      const k = Math.min(1, h.spinT / SPIN_TIME);
+      const k = Math.min(1, h.spinT / (SPIN_TIME * weapon.pace));
       h.prevA = h.a;
       h.a = -Math.PI * 2 * easeOut(k);                                // one full turn, clockwise from above
       p.spinYaw = h.a;
@@ -3363,7 +3763,7 @@ function update(dt) {
     }
   } else if (p.aiming) {
     // Ranged mode: the arm points the held bolt straight at the spot under the screen's centre
-    const shx = p.x + fr.x * 0.45, shz = p.z + fr.z * 0.45, shy = p.y + 1.4;
+    const shx = p.x + fr.x * 0.45, shz = p.z + fr.z * 0.45, shy = p.gy + p.y + 1.4;
     const ax = aimTarget.x - shx, ay = aimTarget.y - shy, az = aimTarget.z - shz;
     const yawTo = Math.atan2(-ax, -az), pitchTo = Math.atan2(ay, Math.hypot(ax, az));
     const kick = p.throwT > 0 ? p.throwT / 0.15 : 0;      // small recoil after a throw
@@ -3426,15 +3826,16 @@ function updateEnemies(dt) {
 
     if (e.state === 'spawn') { if (e.stateT >= 0.6) setState(e, 'chase'); continue; }
     if (e.state === 'dying') { if (e.stateT >= 0.35) e.dead = true; continue; }
+    pushOut(e, e.r, 0, dt, e.state === 'chase' ? (e.phase0 > 3 ? 4 : -4) : 0);
     if (e.state !== 'lunge') e.yaw += angDiff(e.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
 
     if (e.state === 'chase' && d > ENEMY_FOG_FAR + 8) {
       // Left far behind: sink away and rise again somewhere ahead
-      burst(e.x, 0.1, e.z, 0x2a1a1c, 10, 3);
+      gburst(e.x, 0.1, e.z, 0x2a1a1c, 10, 3);
       const sp = spawnPoint();
       e.x = sp.x; e.z = sp.z; e.vx = e.vz = 0;
       setState(e, 'spawn');
-      burst(e.x, 0.1, e.z, 0x2a1a1c, 12, 3);
+      gburst(e.x, 0.1, e.z, 0x2a1a1c, 12, 3);
       continue;
     }
     if (e.state === 'chase') {
@@ -3492,9 +3893,9 @@ function updateEnemies(dt) {
     dropEnemy(e);
     e.mat.dispose();
     const c = e.elite ? 0xff2a2a : e.T === SKITTER ? 0x30e8ff : e.T === DUSKTOAD ? 0x8aff30 : 0xb07cff;
-    burst(e.x, 0.8, e.z, c, 22, 6);
-    burst(e.x, 0.8, e.z, 0xd8cfc0, 6, 5, shardGeo);
-    if (e.elite) spawnOrbs(e.x, 1.0, e.z);
+    gburst(e.x, 0.8, e.z, c, 22, 6);
+    gburst(e.x, 0.8, e.z, 0xd8cfc0, 6, 5, shardGeo);
+    if (e.elite) spawnOrbs(e.x, groundH(e.x, e.z) + 1, e.z);
     return false;
   });
 }
@@ -3573,11 +3974,11 @@ function render() {
   const len = p.dispLen;
 
   // --- Player pose ---
-  playerG.position.set(p.x, p.y, p.z);
+  playerG.position.set(p.x, p.gy + p.y, p.z);
   playerG.rotation.y = p.faceYaw + p.spinYaw;
   rig.position.y = p.grounded ? Math.abs(Math.sin(p.walkPhase)) * 0.08 * p.moveAmt : 0;
   rig.position.x = 0;
-  const swingK = p.swinging ? Math.sin(Math.min(1, p.swingT / SWING_TIME) * Math.PI) : 0;
+  const swingK = p.swinging ? Math.sin(Math.min(1, p.swingT / weapon.time) * Math.PI) : 0;
   let lean = -0.14 * p.moveAmt + p.hurtAnim * 0.45 - swingK * 0.22 * p.stab;
   let sq = swingK * 0.06 * (1 - p.stab);
   let twist = p.swinging ? p.bladeYaw * 0.15 * (1 - p.stab) : 0;
@@ -3687,7 +4088,7 @@ function render() {
   if (p.sTrailA > 0) {
     const lo = Math.min(p.sFrom, p.sTo), span = Math.min(Math.PI * 2, Math.abs(p.sTo - p.sFrom));
     spinTrail.geometry = new THREE.RingGeometry(0.5, ARM + GUARD + len + weapon.tip + 0.45, 64, 1, lo + Math.PI / 2, Math.max(0.001, span));
-    spinTrail.position.set(p.x, p.y + 1.4, p.z);
+    spinTrail.position.set(p.x, p.gy + p.y + 1.4, p.z);
     spinTrail.material.opacity = 0.3 * p.sTrailA;
     spinTrail.visible = true;
   } else {
@@ -3722,14 +4123,15 @@ function render() {
       lean -= h * 0.9; sy *= 1 - h * 0.3; sx *= 1 + h * 0.25; sz *= 1 + h * 0.25;
     }
     if (e.state !== 'windup') e.g.position.x = e.x;
-    e.g.position.y = y;
+    const egy = groundH(e.x, e.z);
+    e.g.position.y = egy + y;
     e.g.position.z = e.z;
     e.g.rotation.y = e.yaw + spin;
     e.rig.rotation.x = lean;
     e.rig.rotation.z = e.state === 'chase' ? Math.sin(e.phase) * 0.12 : 0;
     e.rig.position.y = e.state === 'chase' ? Math.abs(Math.sin(e.phase)) * 0.1 : 0;
     if (e.T === DUSKTOAD && e.state === 'chase') e.rig.position.y = Math.abs(Math.sin(e.phase * 0.45)) * 0.45;   // hopping
-    e.rig.scale.set(sx, sy, sz);
+    e.rig.scale.set(sx, sy, sz).multiplyScalar(e.size);
     e.legs.forEach((l, i) => { l.rotation.x = Math.sin(e.phase + (i % 2 ? Math.PI : 0) + (Math.floor(i / 2) % 2 ? Math.PI : 0)) * legAmp; });
     if (e.arms) { e.arms[0].rotation.x = armX; e.arms[1].rotation.x = e.state === 'chase' ? -armX : armX; e.arms[0].rotation.z = e.arms[1].rotation.z = 0; }
 
@@ -3768,7 +4170,7 @@ function render() {
         const L = Math.max(0.05, ext * e.lashLen);
         e.tongueBody.scale.set(1, 1, L);
         e.tongueTip.position.z = L;
-        e.tongue.rotation.x = -Math.atan2(0.35, Math.max(0.6, e.lashLen));   // aim up at the chest
+        e.tongue.rotation.x = -Math.atan2(0.35 + p.gy - egy, Math.max(0.6, e.lashLen));   // aim up at the chest
         e.tongue.rotation.y = Math.sin(t * 40) * 0.04 * ext;                   // whip wobble
       }
     }
@@ -3789,7 +4191,7 @@ function render() {
     const seen = e.state === 'windup' || e.state === 'lunge' || e.state === 'recover' || e.state === 'dying' || e.hurtT > 0 || e.flash > 0;
     const was = e.reveal;
     e.reveal = clamp(e.reveal + (seen ? frameDt * 9 : -frameDt * 2.2), 0, 1);
-    if (was < 0.02 && e.reveal >= 0.02 && e.g.visible) burst(e.x, e.T.haloY * 0.6, e.z, e.elite ? 0xff3030 : e.T === HUSK ? 0xb070ff : e.T === SKITTER ? 0x30e8ff : 0x90e040, 10, 2.5);
+    if (was < 0.02 && e.reveal >= 0.02 && e.g.visible) gburst(e.x, e.T.haloY * 0.6, e.z, e.elite ? 0xff3030 : e.T === HUSK ? 0xb070ff : e.T === SKITTER ? 0x30e8ff : 0x90e040, 10, 2.5);
     const rv = e.reveal;
     e.rig.visible = rv > 0.01;
     e.rig.scale.multiplyScalar(0.7 + 0.3 * easeOut(rv));
@@ -3816,24 +4218,25 @@ function render() {
   const f = fwd(camYaw), r = right(camYaw);
   // Ranged mode pulls the camera in over the shoulder
   const dist = lerp(CAM_DIST, 3.4, p.aimBlend);
-  const back = dist * Math.cos(camPitch), up = 1.6 + dist * Math.sin(camPitch) + p.y * 0.6;
+  const back = dist * Math.cos(camPitch), up = p.gy + 1.6 + dist * Math.sin(camPitch) + p.y * 0.6;
   const sh = lerp(0.7, 1.05, p.aimBlend), s = shake;
   camera.position.set(
     p.x - f.x * back + r.x * sh + (Math.random() - 0.5) * s,
     up + (Math.random() - 0.5) * s,
     p.z - f.z * back + r.z * sh + (Math.random() - 0.5) * s
   );
-  camera.lookAt(p.x + f.x * 3 + r.x * sh, 1.3 + p.y * 0.7, p.z + f.z * 3 + r.z * sh);
+  camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 0.5);   // never inside a hill
+  camera.lookAt(p.x + f.x * 3 + r.x * sh, p.gy + 1.3 + p.y * 0.7, p.z + f.z * 3 + r.z * sh);
   const fov = 65 - 8 * p.aimBlend + fovKick;
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   updateAimTarget();
   updateAimLine();
 
-  sun.position.set(p.x + SUN_DIR.x * 40, SUN_DIR.y * 40, p.z + SUN_DIR.z * 40);
-  sun.target.position.set(p.x, 0, p.z);
+  sun.position.set(p.x + SUN_DIR.x * 40, p.gy + SUN_DIR.y * 40, p.z + SUN_DIR.z * 40);
+  sun.target.position.set(p.x, p.gy, p.z);
   skyGroup.position.copy(camera.position);
   updateWorld(p.x, p.z);
-  updateFireflies(p.x, p.z);
+  updateFireflies(p.x, p.z, p.gy);
   grassUniforms.uTime.value = t;
 
   // --- HUD ---
